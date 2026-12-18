@@ -54,3 +54,9 @@ Color themes are driven by a `data-theme` attribute on `<html>`
 (`light` / `dark`, absent = follow the OS). `frontend/src/theme.ts` reads/writes
 the choice (localStorage) and applies it; the toggle lives in the Today-screen
 profile popup (`frontend/src/components/ProfileMenu.tsx`).
+
+## Agent rules
+
+Every session follows the shared agent rules:
+
+@.claude/projects-dashboard/AGENT-RULES.md
