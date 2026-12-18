@@ -30,7 +30,8 @@ except Exception:  # pragma: no cover - very old Python or no tzdata
 KIT_DIR = Path(__file__).resolve().parent.parent  # .claude/projects-dashboard
 MARKER_RE = re.compile(r"<!-- projects-dashboard: (\{.*?\}) -->", re.S)
 STATUS_PREFIX = "status:"
-RUN_PREFIX = "run:"
+RUN_PREFIX = "run:"  # older per-project form
+RUN_LABEL = "run"
 API = "https://api.github.com"
 
 
@@ -213,9 +214,9 @@ class GitHub:
         return json.loads(base64.b64decode(meta["content"]).decode())
 
     def set_status(self, n: int, status: str | None, extra_labels: list[str] = ()) -> None:
-        """Replace every status:* and run:* label on the issue with `status`."""
+        """Replace every status:* and run label on the issue with `status`."""
         current = [l["name"] for l in self.issue(n).get("labels", [])]
-        keep = [l for l in current if not l.startswith((STATUS_PREFIX, RUN_PREFIX))]
+        keep = [l for l in current if l != RUN_LABEL and not l.startswith((STATUS_PREFIX, RUN_PREFIX))]
         new = keep + ([status] if status else []) + [l for l in extra_labels if l not in keep]
         self.update_issue(n, labels=new)
 
