@@ -83,6 +83,11 @@ export const api = {
   setTravel: (on: boolean, off: string[]) =>
     request<{ on: boolean; off: string[] }>("PUT", "/api/travel", { on, off }),
 
+  // Workout-day colours (day label → palette index), shared across devices.
+  getDayColors: () => request<Record<string, number>>("GET", "/api/day-colors"),
+  setDayColors: (map: Record<string, number>) =>
+    request<Record<string, number>>("PUT", "/api/day-colors", map),
+
   listSchedule: () => request<VersionAssignment[]>("GET", "/api/routine/schedule"),
   setAssignment: (startDate: string, versionId: string) =>
     request<VersionAssignment>("PUT", `/api/routine/schedule/${startDate}`, { versionId }),

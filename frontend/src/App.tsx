@@ -2,28 +2,25 @@ import { useEffect, useState } from "react";
 import { api, UnauthorizedError } from "./api";
 import { SignIn } from "./components/SignIn";
 import { Today } from "./components/Today";
-import { History } from "./components/History";
-import { Stats } from "./components/Stats";
+import { Progress } from "./components/Progress";
 import { Routine } from "./components/Routine";
-import { Versions } from "./components/Versions";
 import { InstallPrompt } from "./components/InstallPrompt";
 import { Toaster } from "./components/Toaster";
-import { IconToday, IconHistory, IconStats, IconRoutine, IconVersions } from "./components/icons";
 
-type Tab = "today" | "history" | "stats" | "routine" | "versions";
+type Tab = "today" | "progress" | "plan";
 type AuthState = { status: "loading" } | { status: "out" } | { status: "in"; email: string };
 
-const TABS: { id: Tab; label: string; Icon: (p: { className?: string }) => JSX.Element }[] = [
-  { id: "today", label: "Today", Icon: IconToday },
-  { id: "history", label: "History", Icon: IconHistory },
-  { id: "stats", label: "Stats", Icon: IconStats },
-  { id: "routine", label: "Routine", Icon: IconRoutine },
-  { id: "versions", label: "Versions", Icon: IconVersions },
+const TABS: { id: Tab; label: string }[] = [
+  { id: "today", label: "Today" },
+  { id: "progress", label: "Progress" },
+  { id: "plan", label: "Plan" },
 ];
 
 export function App() {
   const [auth, setAuth] = useState<AuthState>({ status: "loading" });
   const [tab, setTab] = useState<Tab>("today");
+  // A day picked in Progress, opened on Today.
+  const [jump, setJump] = useState<{ date: string } | null>(null);
 
   useEffect(() => {
     api.me()
@@ -49,19 +46,16 @@ export function App() {
             edit the routine mid-workout. Its per-set stopwatch is local state
             that unmounting would otherwise reset to zero. */}
         <div style={tab === "today" ? undefined : { display: "none" }} aria-hidden={tab !== "today"}>
-          <Today email={auth.email} />
+          <Today email={auth.email} jump={jump} />
         </div>
-        {tab === "history" && <History />}
-        {tab === "stats" && <Stats />}
-        {tab === "routine" && <Routine />}
-        {tab === "versions" && <Versions />}
+        {tab === "progress" && <Progress onOpenDay={(date) => { setJump({ date }); setTab("today"); }} />}
+        {tab === "plan" && <Routine />}
       </main>
       {tab === "today" && <InstallPrompt />}
       <Toaster />
       <nav className="tabbar">
-        {TABS.map(({ id, label, Icon }) => (
+        {TABS.map(({ id, label }) => (
           <button key={id} className={`tab ${tab === id ? "active" : ""}`} onClick={() => setTab(id)} aria-current={tab === id}>
-            <Icon />
             {label}
           </button>
         ))}

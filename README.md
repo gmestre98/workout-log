@@ -5,10 +5,12 @@ complete each day — a replacement for the monthly tracking spreadsheet.
 
 - **Configure** exercises grouped by time slot (Wake up / Pre lunch / Evening),
   each with planned sets, reps-or-duration, rest, muscle group and equipment.
-- **Track** daily: tick each set off and adjust the actual reps when you do
+- **Track** daily: tap a set to log it and adjust the actual reps when you do
   fewer than planned. Completion % is computed as *reps done ÷ reps planned*.
-- **Stats** per month: average completion, days above 50%, days above 0%, and a
-  per-day chart — the same figures the spreadsheet produced.
+  Every finished exercise loads a plate on the day's barbell.
+- **Workout mode**: a full-screen view of the current set, with a rest countdown.
+- **Progress** per month: a calendar coloured by workout day (tap a day to open
+  it), completion, streaks, training time and trained parts.
 - **Export** your whole log to a new, formatted Google Sheet in your Drive
   (connect once via the profile popup; see [docs/GCP_SETUP.md](docs/GCP_SETUP.md)).
 

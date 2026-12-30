@@ -1,41 +1,53 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { getDay, saveDay, subscribeSync, getSyncState, type SyncState } from "../dayStore";
-import type { DayLog, DayStatus, Exercise, ExerciseLog, RoutineVersion, VersionAssignment } from "../types";
+import type { DayLog, DayStatus, Exercise, ExerciseLog, RoutineVersion, SetEntry, VersionAssignment } from "../types";
 import {
-  addDaysISO, applyTravel, computeStreak, dayCompletion, dayHasActivity, dayHeader, dayMoved, dayOf,
-  effectiveVersionId, exerciseCompletion, formatPercent, newLog, nextWorkoutDay,
-  orderedWorkoutDays, routineForDate, setMeta, slotColor, stretchDayLabels, todayISO,
+  activeRoutineForDay, addDaysISO, applyTravel, computeStreak, dayCompletion, dayHasActivity, dayHeader, dayMoved,
+  dayOf, effectiveVersionId, exerciseCompletion, formatPercent, newLog, nextWorkoutDay,
+  orderedWorkoutDays, routineForDate, setMeta, shortDay, stretchDayLabels, todayISO, weekOf,
 } from "../format";
+import { labelHue, logHue, useDayColors } from "../dayColors";
 import { getTravelMode, setTravelMode, getTravelOff, setTravelOff } from "../travel";
-import { clockTotals, workoutClock } from "../timer";
-import { Ring } from "./Ring";
+import { clockTotals, setClock, workoutClock } from "../timer";
+import { Barbell } from "./Barbell";
+import { DayDot } from "./DayDot";
 import { LogSheet } from "./LogSheet";
 import { StatusSheet } from "./StatusSheet";
-import { WorkoutClock } from "./WorkoutClock";
+import { WorkoutBar, WorkoutChimes, WorkoutMode } from "./WorkoutMode";
 import { ConfirmDialog } from "./Modal";
 import { ProfileMenu } from "./ProfileMenu";
-import { IconCheck, IconPlus } from "./icons";
+import { IconCheck, IconChevron } from "./icons";
 
 const today = todayISO();
+const RECENT_FROM = addDaysISO(today, -90);
+const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 
-// Label + icon for a non-routine day's status card.
-const STATUS_META: Record<DayStatus, { icon: string; verb: string }> = {
-  cross: { icon: "🏃", verb: "Sport + stretch" },
-  skipped: { icon: "⏸", verb: "Skipped the routine" },
+// How long a just-finished exercise keeps its set buttons before folding to one
+// line, so the list doesn't jump under a finger that is still tapping.
+const FOLD_MS = 1200;
+
+const STATUS_VERB: Record<DayStatus, string> = {
+  cross: "Sport and stretch",
+  skipped: "Skipped the routine",
 };
 
-// The status word under the day's completion percentage. It doubles as the
-// offline-sync indicator: a queued edit reads "Will sync" until it reaches the
-// server, so the user knows their offline logging is safe and pending.
+// The save state next to the date. A queued edit reads "Will sync" until it
+// reaches the server, so offline logging is visibly safe; nothing when saved.
 function syncLabel(saving: boolean, sync: SyncState): string {
   if (sync.pending > 0 && !sync.online) return "Will sync";
   if (saving || sync.syncing) return "Saving…";
-  return "Complete";
+  return "";
 }
 
-export function Today({ email }: { email: string }) {
+export function Today({ email, jump }: {
+  email: string;
+  // A request (from the Progress calendar) to show a date; a new object each time.
+  jump?: { date: string } | null;
+}) {
   const [date, setDate] = useState(today);
+  useEffect(() => { if (jump) setDate(jump.date); }, [jump]);
+  const [training, setTraining] = useState(false); // workout mode open
   const [profileOpen, setProfileOpen] = useState(false);
   const [liveExercises, setLiveExercises] = useState<Exercise[]>([]);
   const [day, setDay] = useState<DayLog | null>(null);
@@ -54,6 +66,14 @@ export function Today({ email }: { email: string }) {
   // Which workout day was performed on each recent date, for the rotation
   // default. Built from the same recent-days fetch that feeds the streak.
   const [workoutDayByDate, setWorkoutDayByDate] = useState<Map<string, string | undefined>>(new Map());
+  // Every day log seen so far, for the week strip.
+  const [logs, setLogs] = useState<Map<string, DayLog>>(new Map());
+  const addLogs = useCallback((days: DayLog[]) => setLogs((prev) => {
+    const next = new Map(prev);
+    for (const d of days) next.set(d.date, d);
+    return next;
+  }), []);
+  const [justDone, setJustDone] = useState<string | null>(null);
   // Manual override of the viewed date's workout day (the day switcher). Cleared
   // whenever the viewed date changes so each date starts from its own default.
   const [override, setOverride] = useState<string | null>(null);
@@ -85,8 +105,9 @@ export function Today({ email }: { email: string }) {
   // Streak history + recent workout days (once). The same fetch feeds the streak
   // dots and the rotation default (which workout day was last performed).
   useEffect(() => {
-    api.listDays(addDaysISO(today, -90), today)
+    api.listDays(RECENT_FROM, today)
       .then((days) => {
+        addLogs(days);
         const worked = new Set<string>();
         const wd = new Map<string, string | undefined>();
         const cross = new Set<string>();
@@ -102,7 +123,14 @@ export function Today({ email }: { email: string }) {
         setKnownSkip([...skip]);
       })
       .catch(() => {});
-  }, []);
+  }, [addLogs]);
+
+  // Weeks older than the recent window are fetched as they come into view.
+  const week = useMemo(() => weekOf(date), [date]);
+  useEffect(() => {
+    if (week[0] >= RECENT_FROM) return;
+    api.listDays(week[0], week[6]).then(addLogs).catch(() => {});
+  }, [week, addLogs]);
 
   // Each viewed date starts from its own rotation default; drop any manual pick.
   useEffect(() => setOverride(null), [date]);
@@ -156,6 +184,7 @@ export function Today({ email }: { email: string }) {
     () => routineForDate(date, schedule, versions, liveExercises).filter((e) => e.active),
     [date, schedule, versions, liveExercises]
   );
+  const colors = useDayColors(liveExercises);
   const orderedDays = useMemo(() => orderedWorkoutDays(routineExercises), [routineExercises]);
   // The workout days marked as stretch days (any exercise flagged). They sit
   // outside the rotation cycle and are what a sport day switches to.
@@ -266,6 +295,7 @@ export function Today({ email }: { email: string }) {
       // to the server in the background, so an offline edit is never lost. The
       // streak dots can update immediately off the just-saved state.
       saveDay(withTime);
+      addLogs([withTime]);
       // Keep the rotation map current so the next session advances correctly.
       setWorkoutDayByDate((prev) => new Map(prev).set(next.date, next.workoutDay));
       if (next.date === today) {
@@ -276,7 +306,7 @@ export function Today({ email }: { email: string }) {
         });
       }
     }, 600);
-  }, []);
+  }, [addLogs]);
 
   const logFor = useCallback(
     (ex: Exercise): ExerciseLog => day?.exercises[ex.id] ?? newLog(ex),
@@ -440,6 +470,37 @@ export function Today({ email }: { email: string }) {
     [update]
   );
 
+  // toggleSet ticks one set on or off from the list or the log sheet. Ticking a
+  // set today also moves the session clock into rest and starts the countdown,
+  // unless the stopwatch is busy timing a different exercise.
+  const toggleSet = useCallback(
+    (ex: Exercise, i: number) => {
+      const before = logFor(ex);
+      const completing = !before.sets[i].completed;
+      // A set that was never filled in (0) is ticked as done to plan.
+      const tick = (s: SetEntry) =>
+        ({ ...s, completed: !s.completed, actualAmount: completing ? s.actualAmount || before.plannedAmount : s.actualAmount });
+      update(ex, (l) => ({ ...l, sets: l.sets.map((s, k) => (k === i ? tick(s) : s)) }));
+      if (!completing) return;
+      const exDone = before.sets.every((s, k) => k === i || s.completed);
+      if (exDone) setJustDone(ex.id);
+      if (date !== today) return;
+      const timer = setClock.get(date);
+      if (timer.running && timer.exerciseId !== ex.id) return;
+      const next = exercises.find((e) => e.id !== ex.id && logFor(e).sets.some((s) => !s.completed));
+      setClock.select(date, ex.id);
+      setClock.logged(date, exDone && !next ? 0 : ex.restSeconds);
+      workoutClock.stopTraining(date);
+      if (exDone && next) setClock.select(date, next.id);
+    },
+    [date, exercises, logFor, update]
+  );
+  useEffect(() => {
+    if (!justDone) return;
+    const t = setTimeout(() => setJustDone(null), FOLD_MS);
+    return () => clearTimeout(t);
+  }, [justDone]);
+
   const orderedSlots = useMemo(() => {
     const seen: string[] = [];
     for (const e of exercises) if (!seen.includes(e.timeSlot)) seen.push(e.timeSlot);
@@ -448,13 +509,13 @@ export function Today({ email }: { email: string }) {
 
   const dayAvg = useMemo(() => dayCompletion(exercises, day ?? undefined), [exercises, day]);
   const streak = computeStreak(workoutDates, today);
-  const statusMeta = day?.status ? STATUS_META[day.status] : null;
-  const activeId = useMemo(
-    () => exercises.find((e) => exerciseCompletion(logFor(e)) < 1)?.id,
-    [exercises, logFor]
-  );
-  const doneCount = exercises.filter((e) => exerciseCompletion(logFor(e)) >= 1).length;
+  const loads = exercises.map((e) => exerciseCompletion(logFor(e)));
+  const doneCount = loads.filter((v) => v >= 1).length;
+  const allLogged = exercises.length > 0 && exercises.every((e) => logFor(e).sets.every((s) => s.completed));
   const hdr = dayHeader(date);
+  const hue = legacy ? "none" : labelHue(selectedDay, routineExercises, colors);
+  const title = selectedDay ? shortDay(selectedDay) : "Full routine";
+  const savingLabel = syncLabel(saving, sync);
   const sheetEx = exercises.find((e) => e.id === sheetFor) ?? null;
   // The per-exercise travel control shown in the open log sheet: offered only
   // while the day is in travel mode and this exercise has a travel replacement.
@@ -475,180 +536,170 @@ export function Today({ email }: { email: string }) {
     ? (scheduledVersion.note?.trim() || dayHeader(scheduledVersion.createdAt.slice(0, 10)).label)
     : "";
 
+  // Up top while travelling, since it changes what the list shows; otherwise it
+  // waits below the exercises.
+  const travelBar = travelCount > 0 && (
+    <label className={`strip travel-bar ${useTravel ? "on" : "low"}`}>
+      <span className="strip-txt">
+        <b>Travel mode</b>
+        <span>
+          {!useTravel
+            ? `${travelCount} exercise${travelCount === 1 ? " has" : "s have"} a travel version`
+            : swappedCount === travelCount
+              ? `${travelCount} exercise${travelCount === 1 ? "" : "s"} on the travel version`
+              : `${swappedCount} of ${travelCount} on the travel version`}
+        </span>
+      </span>
+      <span className="tb-switch" aria-hidden><span className="tb-knob" /></span>
+      <input
+        type="checkbox"
+        className="tb-input"
+        checked={useTravel}
+        onChange={(e) => chooseTravel(e.target.checked)}
+        aria-label="Travel mode"
+      />
+    </label>
+  );
+  const openStatus = (s: DayStatus) => { setSheetStatus(s); setStatusOpen(true); };
+
   return (
     <div className="screen-body">
-      <div className="app-head">
-        <div>
-          <div className="subt">{hdr.dow} · {hdr.label}</div>
-          <div className="title">Today</div>
-        </div>
-        <button className="avatar" title="Account" onClick={() => setProfileOpen(true)}>{(email.trim()[0] || "?").toUpperCase()}</button>
-      </div>
-
-      <div className="datebar">
-        <button className="nav" onClick={() => setDate(addDaysISO(date, -1))} aria-label="Previous day">‹</button>
-        <label className="disp" style={{ position: "relative", cursor: "pointer" }}>
-          <span className="dow">{date === today ? "Today" : hdr.dow}</span><br />{hdr.label}
+      <div className="today-head">
+        <button className="step" onClick={() => setDate(addDaysISO(date, -7))} aria-label="Previous week"><IconChevron className="left" /></button>
+        <label className="date-jump">
+          <b>{date === today ? "Today" : `${hdr.dow[0]}${hdr.dow.slice(1).toLowerCase()}`}, {hdr.label}</b>
           <input
             type="date"
             value={date}
             max={today}
             onChange={(e) => e.target.value && setDate(e.target.value)}
             aria-label="Jump to a date"
-            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, border: "none", cursor: "pointer" }}
           />
         </label>
-        <button className="nav" onClick={() => setDate(addDaysISO(date, 1))} aria-label="Next day" disabled={date >= today} style={date >= today ? { opacity: 0.4 } : undefined}>›</button>
+        <button className="step" onClick={() => setDate(addDaysISO(date, 7) > today ? today : addDaysISO(date, 7))} disabled={week[6] >= today} aria-label="Next week"><IconChevron className="right" /></button>
+        <span className="sync" aria-live="polite">{savingLabel}</span>
+        {date !== today && <button className="link" onClick={() => setDate(today)}>Today</button>}
+        <button className="avatar" title="Account" aria-label="Account" onClick={() => setProfileOpen(true)}>{(email.trim()[0] || "?").toUpperCase()}</button>
       </div>
 
-      {scheduledVersion && (
-        <div className="sched-tag" title="Scheduled workout version for this date (label only)">
-          <span className="dot" /> Version: <b>{scheduledLabel}</b>
-        </div>
-      )}
-
-      {!legacy && orderedDays.length > 0 && (
-        <div className="day-switch">
-          <div className="day-switch-head">
-            <span className="slot-title">Workout</span>
-            {selectedDay && !day?.workoutDay && !override && <span className="tiny muted">next up</span>}
-          </div>
-          <div className="day-select-wrap">
-            <select
-              className="day-select"
-              value={selectedDay ?? ""}
-              onChange={(e) => chooseDay(e.target.value)}
-              aria-label="Workout day"
-            >
-              {orderedDays.map((d) => (
-                <option key={d} value={d}>{d}</option>
-              ))}
-            </select>
-            <span className="day-select-chev" aria-hidden>▾</span>
-          </div>
-        </div>
-      )}
-
-      {travelCount > 0 && (
-        <label className={`travel-bar ${useTravel ? "on" : ""}`}>
-          <span className="tb-ic" aria-hidden>✈</span>
-          <span className="tb-txt">
-            <span className="tb-title">Travel mode</span>
-            <span className="tb-sub">
-              {!useTravel
-                ? `${travelCount} exercise${travelCount === 1 ? "" : "s"} have a travel version`
-                : swappedCount === travelCount
-                  ? `${travelCount} exercise${travelCount === 1 ? "" : "s"} on the travel version`
-                  : `${swappedCount} of ${travelCount} on the travel version`}
-            </span>
-          </span>
-          <span className="tb-switch" aria-hidden><span className="tb-knob" /></span>
-          <input
-            type="checkbox"
-            className="tb-input"
-            checked={useTravel}
-            onChange={(e) => chooseTravel(e.target.checked)}
-            aria-label="Travel mode"
-          />
-        </label>
-      )}
-
-      <div className="card" style={{ padding: 16 }}>
-        <div className="ring-wrap">
-          <Ring value={dayAvg} label={date === today ? "Today" : "Day"} />
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 13 }}>
-            {streak > 0 && (
-              <div className="streakpill" title="Consecutive days you worked out — routine or a sport + stretch">
-                <span>🔥</span><span className="num">{streak}</span>-day streak
-              </div>
-            )}
-            <div style={{ display: "flex", gap: 18 }}>
-              <div className="kv"><span className="n num">{doneCount}/{exercises.length}</span><span className="l">Exercises</span></div>
-              <div className="kv"><span className="n num">{formatPercent(dayAvg)}</span><span className="l">{syncLabel(saving, sync)}</span></div>
+      <div className="week">
+        {week.map((d, i) => {
+          const log = d === date ? day ?? logs.get(d) : logs.get(d);
+          const routine = log ? activeRoutineForDay(log, schedule, versions, liveExercises) : [];
+          const trained = !!log && dayMoved(log);
+          const done = log ? (log.status === "cross" ? 1 : dayCompletion(routine, log)) : 0;
+          const h = trained ? logHue(log, routine, colors) : d === date ? hue : "none";
+          return (
+            <div key={d} className={`week-day${d === date ? " on" : ""}`}>
+              <span aria-hidden>{WEEKDAYS[i]}</span>
+              <DayDot
+                date={d} hue={h} fraction={done} trained={trained}
+                today={d === today} selected={d === date} disabled={d > today}
+                label={`${dayHeader(d).label}, ${trained ? `${log?.status === "cross" ? "sport" : shortDay(log?.workoutDay || "Full routine")}, ${formatPercent(done)}` : log?.status === "skipped" ? "skipped" : "nothing logged"}`}
+                onClick={() => setDate(d)}
+              />
             </div>
-          </div>
-        </div>
+          );
+        })}
       </div>
 
-      {statusMeta ? (
-        <>
-          <button className="status-card" onClick={() => { if (day?.status) setSheetStatus(day.status); setStatusOpen(true); }} aria-label="Edit what happened">
-            <span className="status-ic" aria-hidden>{statusMeta.icon}</span>
-            <span className="status-txt">
-              <span className="status-verb">{statusMeta.verb}</span>
-              <span className="ex-meta">
-                {(day?.statusTags ?? []).join(" · ") || "No type set"}
-                {day?.statusNote ? ` — ${day.statusNote}` : ""}
-              </span>
-            </span>
-            <span className="link" style={{ flex: "none" }}>Edit</span>
-          </button>
-          {day?.status === "cross" && stretchDayList.length === 0 && (
-            <p className="tiny muted" style={{ margin: "8px 2px 0" }}>
-              Tip: in the Routine tab, open a workout day's <b>⋯</b> menu and <b>Mark as stretch day</b> to check off your stretches on sport days.
-            </p>
-          )}
-        </>
-      ) : !dayLogged ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <button className="status-prompt" onClick={() => { setSheetStatus("cross"); setStatusOpen(true); }}>
-            🏃 <b>Different sport today?</b> Log it &amp; stretch
-          </button>
-          <button className="link" style={{ alignSelf: "center", color: "var(--ink-2)", fontSize: 12.5 }} onClick={() => { setSheetStatus("skipped"); setStatusOpen(true); }}>
-            Couldn't train today?
-          </button>
+      <section className={`hero hue-${hue}`}>
+        {!legacy && orderedDays.length > 0 ? (
+          <label className={`hero-title ${title.length > 14 ? "xs" : title.length > 8 ? "sm" : ""}`}>
+            <h1>{title}</h1>{orderedDays.length > 1 && <IconChevron />}
+            <select value={selectedDay ?? ""} onChange={(e) => chooseDay(e.target.value)} aria-label="Workout day">
+              {orderedDays.map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </label>
+        ) : (
+          <div className={`hero-title ${exercises.length ? "sm" : ""}`}><h1>{exercises.length ? title : "Workout"}</h1></div>
+        )}
+        <Barbell loads={loads} label={`${doneCount} of ${exercises.length} exercises done, ${formatPercent(dayAvg)} of the reps`} />
+        <div className="hero-foot">
+          <span>
+            {doneCount === 0 && dayAvg === 0
+              ? `${exercises.length} exercise${exercises.length === 1 ? "" : "s"} to load`
+              : doneCount === exercises.length ? "Bar loaded" : `${doneCount} of ${exercises.length} exercises on the bar`}
+          </span>
+          {streak > 0 && <span title="Consecutive days you worked out: routine, or a sport and stretch"><span className="num">{streak}</span>-day streak</span>}
         </div>
-      ) : null}
+      </section>
 
-      {date === today && exercises.length > 0 && (
-        <WorkoutClock date={today} exercises={exercises} logFor={logFor} onLogSet={logSet}
-          externalTrainingMs={externalTime.trainingMs} externalRestMs={externalTime.restMs} />
+      {useTravel && travelBar}
+
+      {day?.status && (
+        <button className="strip" onClick={() => openStatus(day.status!)} aria-label="Edit what happened">
+          <span className="strip-txt">
+            <b>{STATUS_VERB[day.status]}</b>
+            <span>{(day.statusTags ?? []).join(", ") || "No type set"}{day.statusNote ? `: ${day.statusNote}` : ""}</span>
+          </span>
+          <span className="link">Edit</span>
+        </button>
+      )}
+      {day?.status === "cross" && stretchDayList.length === 0 && (
+        <p className="hint">
+          To check off your stretches on sport days, go to Plan, tap Edit, open a workout day's menu and mark it as a stretch day.
+        </p>
       )}
 
       {error && <p className="error">{error}</p>}
       {!day && !error && <p className="empty">Loading…</p>}
-      {day && exercises.length === 0 && <p className="empty">No active exercises yet. Add some in the Routine tab.</p>}
+      {day && exercises.length === 0 && <p className="empty">No active exercises yet. Add some in the Plan tab.</p>}
 
-      {orderedSlots.map((slot) => {
-        const slotExs = exercises.filter((e) => e.timeSlot === slot);
-        const color = slotColor(slot, orderedSlots);
-        const slotAvg = slotExs.reduce((a, e) => a + exerciseCompletion(logFor(e)), 0) / slotExs.length;
-        return (
-          <div key={slot}>
-            <div className="slot-head">
-              <div className="lft" style={{ color: `var(--${color})` }}>
-                <span className="slot-dot" style={{ background: `var(--${color})` }} />
-                <span className="slot-title">{slot}</span>
-              </div>
-              <span className="slot-prog">{slotAvg >= 1 ? "done" : `${formatPercent(slotAvg)}`}</span>
-            </div>
-            {slotExs.map((ex) => (
-              <ExerciseCard
-                key={ex.id}
-                exercise={ex}
-                log={logFor(ex)}
-                active={ex.id === activeId}
-                travel={travelFor(ex.id) && !!ex.travel?.name}
-                onOpen={() => setSheetFor(ex.id)}
-              />
-            ))}
+      {day && orderedSlots.map((slot) => (
+        <div key={slot}>
+          {orderedSlots.length > 1 && <h2 className="slot">{slot || "Other"}</h2>}
+          {exercises.filter((e) => e.timeSlot === slot).map((ex) => (
+            <ExerciseRow
+              key={ex.id}
+              exercise={ex}
+              log={logFor(ex)}
+              folded={ex.id !== justDone && logFor(ex).sets.every((s) => s.completed)}
+              travel={travelFor(ex.id) && !!ex.travel?.name}
+              onOpen={() => setSheetFor(ex.id)}
+              onToggle={(i) => toggleSet(ex, i)}
+            />
+          ))}
+        </div>
+      ))}
+
+      {day && !day.status && !dayLogged && (
+        <div className="other">
+          <span>Not doing the routine?</span>
+          <div>
+            <button className="btn" onClick={() => openStatus("cross")}>I did a sport</button>
+            <button className="btn" onClick={() => openStatus("skipped")}>I couldn't train</button>
           </div>
-        );
-      })}
+        </div>
+      )}
 
-      <div className="scroll-pad" />
+      {day && !useTravel && travelBar}
 
-      {activeId && (
-        <button className="fab" onClick={() => setSheetFor(activeId)} aria-label="Log current exercise"><IconPlus /></button>
+      {scheduledVersion && <p className="hint">Plan in effect on this date: {scheduledLabel}</p>}
+
+      <div className={date === today ? "scroll-pad bar" : "scroll-pad"} />
+
+      {date === today && day && exercises.length > 0 && (
+        <>
+          <WorkoutChimes date={today} exercises={exercises} logFor={logFor} />
+          <WorkoutBar date={today} allDone={allLogged} anyDone={dayAvg > 0} onOpen={() => setTraining(true)} />
+          {training && (
+            <WorkoutMode
+              date={today} hue={hue} exercises={exercises} logFor={logFor} onLogSet={logSet}
+              onClose={() => setTraining(false)}
+              externalTrainingMs={externalTime.trainingMs} externalRestMs={externalTime.restMs}
+            />
+          )}
+        </>
       )}
 
       {sheetEx && (
         <LogSheet
           exercise={sheetEx}
           log={logFor(sheetEx)}
-          date={date}
           travel={sheetTravel}
           onChange={(m) => update(sheetEx, m)}
+          onToggle={(i) => toggleSet(sheetEx, i)}
           onClose={() => setSheetFor(null)}
         />
       )}
@@ -688,38 +739,55 @@ export function Today({ email }: { email: string }) {
   );
 }
 
-function ExerciseCard({
-  exercise, log, active, travel, onOpen,
-}: { exercise: Exercise; log: ExerciseLog; active: boolean; travel?: boolean; onOpen: () => void }) {
-  const pct = exerciseCompletion(log);
+const amountOf = (ex: Exercise, n: number) => `${n}${ex.unit === "reps" ? "" : ex.unit === "seconds" ? "s" : " min"}`;
+
+// ExerciseRow is one exercise in the day's list. Its sets are buttons: a tap logs
+// one as planned. The name opens the sheet for changing reps. Once every set is
+// ticked the row folds to a single line.
+function ExerciseRow({
+  exercise, log, folded, travel, onOpen, onToggle,
+}: {
+  exercise: Exercise; log: ExerciseLog; folded: boolean; travel?: boolean;
+  onOpen: () => void; onToggle: (i: number) => void;
+}) {
+  const plan = `${exercise.plannedSets} × ${amountOf(exercise, exercise.plannedAmount)}`;
+  const notes = [exercise.note, travel ? "travel version" : ""].filter(Boolean).join(", ");
+  if (folded) {
+    const pct = exerciseCompletion(log);
+    return (
+      <button className="ex folded" onClick={onOpen}>
+        <b>{exercise.name}</b>
+        {pct >= 1
+          ? <span className="ok"><IconCheck /><span className="num">{plan}</span></span>
+          : <span className="num">{formatPercent(pct)} of {plan}</span>}
+      </button>
+    );
+  }
   return (
-    <button className={`card ex ${active ? "active" : ""}`} onClick={onOpen} style={{ width: "100%", textAlign: "left" }}>
-      <div className="ex-top">
-        <div>
-          <div className="ex-name">{travel && <span className="ex-plane" aria-hidden>✈ </span>}{exercise.name}</div>
-          <div className="ex-meta">
-            {exercise.plannedSets} × {exercise.plannedAmount} {exercise.unit === "reps" ? "" : exercise.unit === "seconds" ? "s" : "min"}
-            {exercise.perSide ? " · per side" : ""}
-            {exercise.note ? ` · ${exercise.note}` : ""}
-            {travel ? " · travel version" : ""}
-            {active ? " · Now" : ""}
-          </div>
-        </div>
-        <div className={`ex-pct num ${pct >= 1 ? "g" : pct > 0 ? "a" : "z"}`}>{formatPercent(pct)}</div>
-      </div>
+    <div className="ex">
+      <button className="ex-top" onClick={onOpen} aria-label={`${exercise.name}, change sets`}>
+        <span><b>{exercise.name}</b>{notes && <small>{notes}</small>}</span>
+        <span>{plan}{exercise.perSide ? " each side" : ""}{exercise.restSeconds > 0 ? `, ${exercise.restSeconds}s rest` : ""}</span>
+      </button>
       <div className="sets">
         {log.sets.map((s, i) => {
-          const cls = s.completed ? (s.actualAmount < exercise.plannedAmount ? "part" : "done") : "";
-          const side = setMeta(i, exercise.perSide).side;
+          const { side, label } = setMeta(i, exercise.perSide);
+          const amount = s.completed ? s.actualAmount : s.actualAmount || exercise.plannedAmount;
+          const part = s.completed && s.actualAmount < exercise.plannedAmount;
           return (
-            <span key={i} className={`setchip ${cls}`}>
-              {side && <span className="side">{side}</span>}
-              {s.completed && s.actualAmount >= exercise.plannedAmount ? <IconCheck /> : null}
-              {s.completed ? s.actualAmount : exercise.plannedAmount}
-            </span>
+            <button
+              key={i}
+              className={`set num${s.completed ? " done" : ""}${part ? " part" : ""}`}
+              onClick={() => onToggle(i)}
+              aria-pressed={s.completed}
+              aria-label={`${exercise.name}, ${label}, ${amountOf(exercise, amount)}`}
+            >
+              {s.completed && !part && <IconCheck />}
+              {side ? (s.completed && part ? `${side} ${s.actualAmount}` : side) : amountOf(exercise, amount)}
+            </button>
           );
         })}
       </div>
-    </button>
+    </div>
   );
 }

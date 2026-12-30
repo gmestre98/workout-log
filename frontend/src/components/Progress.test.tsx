@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
-import { Stats } from "./Stats";
+import { Progress } from "./Progress";
 import { api } from "../api";
 import type { DayLog } from "../types";
 
@@ -27,13 +27,15 @@ vi.mock("../api", async () => {
     api: {
       listExercises: vi.fn().mockResolvedValue([]),
       listDays: vi.fn().mockResolvedValue([]),
+      getDayColors: vi.fn().mockResolvedValue({}),
+      setDayColors: vi.fn().mockResolvedValue({}),
       listSchedule: vi.fn().mockResolvedValue([]),
       listVersions: vi.fn().mockResolvedValue([]),
     },
   };
 });
 
-describe("Stats training-time trend", () => {
+describe("Progress training-time trend", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (api.listExercises as any).mockResolvedValue([]);
@@ -45,7 +47,7 @@ describe("Stats training-time trend", () => {
   const card = () => screen.getByText("Training time").closest(".card") as HTMLElement;
 
   it("groups sessions per workout day and defaults to the most recent day", async () => {
-    render(<Stats />);
+    render(<Progress onOpenDay={() => {}} />);
     await waitFor(() => expect(screen.getByText("Training time")).toBeInTheDocument());
     const c = within(card());
     // Both workout days offered as chips.
@@ -60,7 +62,7 @@ describe("Stats training-time trend", () => {
   });
 
   it("switches the trend to another workout day when its chip is picked", async () => {
-    render(<Stats />);
+    render(<Progress onOpenDay={() => {}} />);
     await waitFor(() => expect(screen.getByText("Training time")).toBeInTheDocument());
     fireEvent.click(within(card()).getByRole("button", { name: "Pull" }));
     const c = within(card());
@@ -72,7 +74,7 @@ describe("Stats training-time trend", () => {
 
   it("shows an empty state when no sessions were timed", async () => {
     (api.listDays as any).mockResolvedValue([{ date: "2026-09-01", workoutDay: "Push", exercises: {} }]);
-    render(<Stats />);
+    render(<Progress onOpenDay={() => {}} />);
     await waitFor(() => expect(screen.getByText("Training time")).toBeInTheDocument());
     expect(within(card()).getByText(/No timed workouts yet/)).toBeInTheDocument();
   });

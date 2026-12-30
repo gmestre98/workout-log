@@ -66,6 +66,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("POST /api/export/sheets", h.exportSheets)
 	mux.HandleFunc("GET /api/travel", h.getTravel)
 	mux.HandleFunc("PUT /api/travel", h.setTravel)
+	mux.HandleFunc("GET /api/day-colors", h.getDayColors)
+	mux.HandleFunc("PUT /api/day-colors", h.setDayColors)
 	return mux
 }
 
@@ -124,6 +126,52 @@ func (h *Handler) setTravel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, st)
+}
+
+// dayColorsSettingKey stores which palette colour each workout day uses.
+const dayColorsSettingKey = "day_colors"
+
+// getDayColors returns the workout-day colour map (day label to palette index).
+// It is shared server-side so every device shows a day in the same colour.
+func (h *Handler) getDayColors(w http.ResponseWriter, r *http.Request) {
+	colors := map[string]int{}
+	raw, err := h.store.GetSetting(r.Context(), dayColorsSettingKey)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		// Report it rather than answering "no colours yet": the client would
+		// otherwise reassign them and overwrite the stored map.
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &colors); err != nil || colors == nil {
+			colors = map[string]int{}
+		}
+	}
+	writeJSON(w, http.StatusOK, colors)
+}
+
+func (h *Handler) setDayColors(w http.ResponseWriter, r *http.Request) {
+	var colors map[string]int
+	if err := json.NewDecoder(r.Body).Decode(&colors); err != nil || colors == nil {
+		writeErr(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	for _, i := range colors {
+		if i < 0 {
+			writeErr(w, http.StatusBadRequest, "colour index must not be negative")
+			return
+		}
+	}
+	buf, err := json.Marshal(colors)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := h.store.SetSetting(r.Context(), dayColorsSettingKey, string(buf)); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, colors)
 }
 
 // exportSheets gathers all data and writes it into a new formatted Google Sheet

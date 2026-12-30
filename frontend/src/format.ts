@@ -8,6 +8,13 @@ export function dayOf(e: { workoutDay?: string }): string {
   return e.workoutDay ? e.workoutDay : DEFAULT_WORKOUT_DAY;
 }
 
+// shortDay is a workout day's display name: "Day 1 — Push" reads as "Push". A
+// label with nothing after the number is kept whole.
+export function shortDay(label: string): string {
+  const m = /^day\s*\d+\s*[—–:-]\s*(.+)$/i.exec(label.trim());
+  return m ? m[1] : label;
+}
+
 // applyTravel returns the exercise as it should be performed given the travel-
 // mode flag: when travel mode is on and the exercise has a travel replacement,
 // its movement-defining fields (name, sets, amount, unit, note, rest, per-side,
@@ -102,6 +109,13 @@ export function todayISO(d: Date = new Date()): string {
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
+}
+
+// weekOf returns the seven dates (Monday first) of the week containing iso.
+export function weekOf(iso: string): string[] {
+  const [y, m, d] = iso.split("-").map(Number);
+  const offset = (new Date(y, m - 1, d).getDay() + 6) % 7;
+  return Array.from({ length: 7 }, (_, i) => addDaysISO(iso, i - offset));
 }
 
 // monthRange returns the first and last day of the month containing dateISO.

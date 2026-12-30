@@ -1,17 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <radialGradient id="ember" cx="30%" cy="18%" r="110%">
-      <stop offset="0" stop-color="#ff9245"/>
-      <stop offset="0.55" stop-color="#ec5a24"/>
-      <stop offset="1" stop-color="#b23c17"/>
-    </radialGradient>
-  </defs>
-  <rect width="64" height="64" rx="14" fill="url(#ember)"/>
-  <g fill="#fff">
-    <rect x="10" y="27" width="8" height="10" rx="2"/>
-    <rect x="46" y="27" width="8" height="10" rx="2"/>
-    <rect x="18" y="29" width="6" height="6" rx="1"/>
-    <rect x="40" y="29" width="6" height="6" rx="1"/>
-    <rect x="24" y="30" width="16" height="4" rx="2"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#b4533a"/><g transform="translate(256 256) scale(1) translate(-256 -256)"><rect x="56" y="240" width="400" height="32" rx="16" fill="#fff" opacity=".55"/><rect x="166" y="140" width="36" height="232" rx="11" fill="#fff"/><rect x="310" y="140" width="36" height="232" rx="11" fill="#fff"/><rect x="122" y="164" width="36" height="184" rx="11" fill="#fff"/><rect x="354" y="164" width="36" height="184" rx="11" fill="#fff"/><rect x="78" y="188" width="36" height="136" rx="11" fill="#fff"/><rect x="398" y="188" width="36" height="136" rx="11" fill="#fff"/></g></svg>

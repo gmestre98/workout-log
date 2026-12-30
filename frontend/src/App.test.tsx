@@ -23,6 +23,8 @@ vi.mock("./api", async () => {
       loadVersion: vi.fn().mockResolvedValue([]),
       getTravel: vi.fn().mockResolvedValue({ on: false, off: [] }),
       setTravel: vi.fn().mockResolvedValue({ on: false, off: [] }),
+      getDayColors: vi.fn().mockResolvedValue({}),
+      setDayColors: vi.fn().mockResolvedValue({}),
       listSchedule: vi.fn().mockResolvedValue([]),
       setAssignment: vi.fn().mockResolvedValue({}),
       deleteAssignment: vi.fn().mockResolvedValue(undefined),
@@ -39,12 +41,11 @@ describe("App auth gating", () => {
     await waitFor(() => expect(screen.getByText("Sign in with Google")).toBeInTheDocument());
   });
 
-  it("shows the four tabs when authenticated", async () => {
+  it("shows the three tabs when authenticated", async () => {
     (api.me as any).mockResolvedValue({ email: "me@gmail.com" });
     render(<App />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "History" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Stats" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Routine" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Progress" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Plan" })).toBeInTheDocument();
   });
 });

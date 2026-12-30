@@ -55,6 +55,11 @@ Color themes are driven by a `data-theme` attribute on `<html>`
 the choice (localStorage) and applies it; the toggle lives in the Today-screen
 profile popup (`frontend/src/components/ProfileMenu.tsx`).
 
+Colour belongs to workout days; everything you can press is ink. Each rotation
+day keeps one of five hues (`frontend/src/dayColors.ts`, stored server-side via
+`/api/day-colors`), and stretch/sport days are always sage. A `.hue-*` class sets
+`--day` / `--on` (full-bleed background and its text) and `--hue` (small marks).
+
 ## Agent rules
 
 Every session follows the shared agent rules:

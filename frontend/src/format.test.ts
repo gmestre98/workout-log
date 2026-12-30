@@ -30,7 +30,7 @@ import {
   applyTravel,
   dayHasActivity,
   dayMoved,
-  stretchDayLabels,
+  stretchDayLabels, shortDay, weekOf,
 } from "./format";
 import type { DayLog, Exercise } from "./types";
 
@@ -495,5 +495,24 @@ describe("muscleBreakdown", () => {
 describe("dayHeader", () => {
   it("formats weekday and label", () => {
     expect(dayHeader("2026-07-21")).toEqual({ dow: "TUE", label: "21 Jul" });
+  });
+});
+
+describe("shortDay", () => {
+  it("drops the day number when a name follows it", () => {
+    expect(shortDay("Day 1 — Push")).toBe("Push");
+    expect(shortDay("Day 12: Upper body")).toBe("Upper body");
+  });
+  it("keeps labels without a separate name", () => {
+    expect(shortDay("Day 1")).toBe("Day 1");
+    expect(shortDay("Mobility")).toBe("Mobility");
+  });
+});
+
+describe("weekOf", () => {
+  it("returns Monday to Sunday around a date, across month ends", () => {
+    const w = ["2026-09-28", "2026-09-29", "2026-09-30", "2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04"];
+    expect(weekOf("2026-09-28")).toEqual(w);
+    expect(weekOf("2026-10-04")).toEqual(w);
   });
 });

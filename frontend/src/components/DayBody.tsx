@@ -16,7 +16,7 @@ type Row =
   | { kind: "header"; part: string; key: string }
   | { kind: "ex"; ex: Exercise; part: string; key: string };
 
-const unitSuffix = (u: Unit) => (u === "reps" ? "" : u === "seconds" ? "s" : "min");
+const unitSuffix = (u: Unit) => (u === "reps" ? "" : u === "seconds" ? "s" : " min");
 
 interface Drag {
   lo: number; hi: number;      // inclusive row-index range of the moving unit
@@ -45,9 +45,10 @@ function buildRows(exercises: Exercise[]): { rows: Row[]; parts: string[] } {
 }
 
 export function DayBody({
-  exercises, disabled, onReorder, onEdit, onAddExercise, onAddPart,
+  exercises, editing, disabled, onReorder, onEdit, onAddExercise, onAddPart,
 }: {
   exercises: Exercise[];
+  editing: boolean; // shows the drag handles and add buttons
   disabled?: boolean;
   onReorder: (next: Exercise[]) => void;
   onEdit: (ex: Exercise) => void;
@@ -66,8 +67,8 @@ export function DayBody({
   const sig = rows.map((r) => r.key).join("\n");
   useEffect(() => { if (!dragging.current) setDrag(null); }, [sig]);
 
-  const canDragEx = exercises.length > 1;
-  const canDragPart = parts.length > 1;
+  const canDragEx = editing && exercises.length > 1;
+  const canDragPart = editing && parts.length > 1;
 
   const rowEls = () =>
     containerRef.current
@@ -229,22 +230,20 @@ export function DayBody({
             <div key={row.key} data-idx={i} className={isMoving ? "rdrag" : undefined} style={transformFor(i)}>
               {row.kind === "header" ? (
                 <div className={`pb-head${canDragPart ? " draggable" : ""}`} {...(canDragPart ? rowHandlers(i) : {})}>
-                  {canDragPart ? <span className="grip" aria-hidden>⠿</span> : <span className="grip-sp" />}
+                  {canDragPart ? <span className="grip" aria-hidden>⠿</span> : null}
                   <span className="part-title">{row.part || "Unsorted"}</span>
-                  <span className="part-count num">{exercises.filter((e) => e.timeSlot === row.part).length}</span>
-                  <button className="pb-add" onClick={() => onAddExercise(row.part)} disabled={disabled} aria-label={`Add exercise to ${row.part || "part"}`}><IconPlus /></button>
+                  {editing && <button className="pb-add" onClick={() => onAddExercise(row.part)} disabled={disabled} aria-label={`Add exercise to ${row.part || "part"}`}><IconPlus /></button>}
                 </div>
               ) : (
                 <div className={`pb-ex${canDragEx ? " draggable" : ""}`} style={row.ex.active ? undefined : { opacity: 0.5 }} {...(canDragEx ? rowHandlers(i) : {})}>
-                  {canDragEx ? <span className="grip" aria-hidden>⠿</span> : <span className="grip-sp" />}
+                  {canDragEx ? <span className="grip" aria-hidden>⠿</span> : null}
                   <button className="day-ex" onClick={() => { if (justDragged.current) return; onEdit(row.ex); }} disabled={disabled}>
                     <span className="dx-body">
-                      <span className="dx-name">{row.ex.name}{!row.ex.active && <span className="pillbadge" style={{ marginLeft: 6 }}>off</span>}</span>
-                      <span className="dx-meta">{row.ex.plannedSets} × {row.ex.plannedAmount} {unitSuffix(row.ex.unit)}{row.ex.perSide ? " · per side" : ""}{row.ex.restSeconds > 0 ? ` · ${row.ex.restSeconds}s rest` : ""}</span>
+                      <span className="dx-name">{row.ex.name}{!row.ex.active && <span className="pillbadge" >off</span>}</span>
+                      <span className="dx-meta">{row.ex.plannedSets} × {row.ex.plannedAmount}{unitSuffix(row.ex.unit)}{row.ex.perSide ? " each side" : ""}{row.ex.restSeconds > 0 ? `, ${row.ex.restSeconds}s rest` : ""}</span>
                     </span>
-                    {row.ex.travel?.name && <span className="pillbadge" title={`Travel: ${row.ex.travel.name}`}>✈</span>}
+                    {row.ex.travel?.name && <span className="pillbadge" title={`Travel: ${row.ex.travel.name}`}>travel</span>}
                     {row.ex.muscleGroup && <span className="pillbadge">{primaryMuscle(row.ex.muscleGroup)}</span>}
-                    <span className="dx-chev">›</span>
                   </button>
                 </div>
               )}
@@ -252,7 +251,7 @@ export function DayBody({
           );
         })}
       </div>
-      {parts.some((p) => p !== "") ? (
+      {!editing ? null : parts.some((p) => p !== "") ? (
         <button className="add-part" onClick={onAddPart} disabled={disabled}>
           <IconPlus /> Add part
         </button>

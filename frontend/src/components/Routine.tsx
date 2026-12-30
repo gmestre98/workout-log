@@ -2,14 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import type { Exercise, TravelVariant, Unit } from "../types";
 import { MUSCLE_GROUPS, EQUIPMENT_OPTIONS, UNITS } from "../types";
-import { dayOf, orderedParts, orderedWorkoutDays, slotColor, stretchDayLabels } from "../format";
+import { dayOf, orderedParts, orderedWorkoutDays, shortDay, stretchDayLabels } from "../format";
+import { labelHue, renameDayColor, useDayColors } from "../dayColors";
 import { toast } from "../toast";
 import { useOnline } from "../useOnline";
 import { ConfirmDialog, Modal } from "./Modal";
 import { ReorderList } from "./Reorder";
 import { DayBody } from "./DayBody";
 import { ComboBox, ChipSelect } from "./Combo";
-import { IconPlus } from "./icons";
+import { Versions } from "./Versions";
+import { IconChevron, IconPlus } from "./icons";
 
 type Draft = Omit<Exercise, "id"> & { id?: string };
 
@@ -65,6 +67,16 @@ export function Routine() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+
+  // Reading is the default; the drag handles, add buttons and day menus only
+  // appear while editing.
+  const [editing, setEditing] = useState(false);
+  const [openDays, setOpenDays] = useState<Set<string>>(new Set());
+  const toggleOpen = (d: string) => setOpenDays((prev) => {
+    const next = new Set(prev);
+    if (!next.delete(d)) next.add(d);
+    return next;
+  });
 
   const [menuForDay, setMenuForDay] = useState<string | null>(null);
   const [renameDay, setRenameDay] = useState<string | null>(null);
@@ -135,6 +147,8 @@ export function Routine() {
     setBusy(true);
     try {
       await Promise.all(exsOfDay(from).map((e) => api.updateExercise({ ...e, workoutDay: to })));
+      await renameDayColor(from, to);
+      setOpenDays((prev) => (prev.has(from) ? new Set([...prev, to]) : prev));
       setRenameDay(null);
       toast("Workout day renamed");
       load();
@@ -171,7 +185,7 @@ export function Routine() {
     finally { setBusy(false); }
   };
 
-  const activeCount = exercises.filter((e) => e.active).length;
+  const colors = useDayColors(exercises);
 
   if (draft) {
     return (
@@ -194,99 +208,85 @@ export function Routine() {
   return (
     <div>
       <div className="app-head">
-        <div>
-          <div className="subt">Plan · rotating</div>
-          <div className="title">Routine</div>
-        </div>
-        <button className="iconbtn primary" onClick={() => setDraft(blank(exercises.length))} aria-label="Add workout day" disabled={offline}><IconPlus /></button>
+        <div className="title">Plan</div>
+        {exercises.length > 0 && (
+          <button className="link" onClick={() => setEditing((v) => !v)} aria-pressed={editing} disabled={offline}>{editing ? "Done" : "Edit"}</button>
+        )}
       </div>
 
       {offline && (
-        <div className="offline-banner" role="status">
-          <span className="dot" />
-          <div>
-            <div className="ob-title">You're offline</div>
-            <div className="ob-msg">Editing your routine is paused until you're back online, so no change gets lost. Daily logging still works offline.</div>
-          </div>
+        <div className="notice" role="status">
+          <b>You're offline</b>
+          <span>Editing your plan is paused until you're back online, so no change gets lost. Daily logging still works offline.</span>
         </div>
       )}
 
       {error && <p className="error">{error}</p>}
-      {loading && <p className="empty">Loading…</p>}
-      {!loading && exercises.length === 0 && <p className="empty">No workout days yet. Tap + to add your first.</p>}
+      {loading && exercises.length === 0 && <p className="empty">Loading…</p>}
+      {!loading && exercises.length === 0 && <p className="empty">No workout days yet. Add your first one below.</p>}
 
-      {days.length > 0 && (
-        <div className="card plan-summary">
-          <div className="figs">
-            <div className="fig"><span className="n num">{days.length}</span><span className="l">Workout {days.length === 1 ? "day" : "days"}</span></div>
-            <div className="fig"><span className="n num">{activeCount}</span><span className="l">Exercises</span></div>
-          </div>
-          {rotationDayList.length > 1 && (
-            <div className="rotation">
-              <span className="rlabel">Rotation</span>
-              {rotationDayList.map((d, i) => (
-                <span key={d} className="rot-item">
-                  <span className="rchip">{d.split(" — ")[0]}</span>
-                  {i < rotationDayList.length - 1 && <span className="rarrow">→</span>}
-                </span>
-              ))}
-              <span className="rloop" aria-hidden>↻</span>
-            </div>
-          )}
-          {days.length > 1 && <div className="tiny muted" style={{ marginTop: -3 }}>Drag the ⠿ handles to reorder days, parts and exercises.</div>}
-        </div>
-      )}
+      {editing
+        ? <p className="lede">Hold and drag <span aria-hidden>⠿</span> to reorder. Tap an exercise to change it.</p>
+        : rotationDayList.length > 1 && <p className="lede">Rotates {rotationDayList.map(shortDay).join(", ")}, then starts again.</p>}
 
       <ReorderList
         items={days}
         getKey={(d) => d}
         onReorder={reorderDays}
-        disabled={offline || days.length < 2}
+        disabled={offline || !editing || days.length < 2}
         renderItem={(day, { handleProps }) => {
           const dayExs = exsOfDay(day);
-          const color = slotColor(day, days);
           const isStretch = stretchLabels.has(day);
+          const open = openDays.has(day);
           return (
-            <div className="card day-card">
+            <div className={`card day-card hue-${labelHue(day, exercises, colors)}`}>
               <div className="day-head">
-                {days.length > 1 && <Grip {...handleProps} />}
-                <span className="day-dot" style={{ color: `var(--${color})` }} />
-                <span className="day-name">{day}</span>
-                {isStretch && <span className="pillbadge" title="Stretch day — outside the rotation, used on sport days">🧘 stretch</span>}
-                <span className="day-spacer" />
-                <span className="day-count num">{dayExs.length}</span>
-                <button className="day-menu" onClick={() => setMenuForDay(day)} aria-label={`Manage ${day}`} disabled={offline}>⋯</button>
+                {editing && days.length > 1 && <Grip {...handleProps} />}
+                <button className="day-toggle" onClick={() => toggleOpen(day)} aria-expanded={open}>
+                  <i className="plate" />
+                  <span>
+                    <b>{shortDay(day)}</b>
+                    <small>{dayExs.length} exercise{dayExs.length === 1 ? "" : "s"}{isStretch ? ", for sport days" : ""}</small>
+                  </span>
+                  <IconChevron className={open ? "up" : ""} />
+                </button>
+                {editing && <button className="day-menu" onClick={() => setMenuForDay(day)} aria-label={`Manage ${day}`} disabled={offline}>⋯</button>}
               </div>
-              <DayBody
-                exercises={dayExs}
-                disabled={offline}
-                onReorder={(next) => reorderDayExercises(day, next)}
-                onEdit={(ex) => setDraft({ ...ex })}
-                onAddExercise={(part) => setDraft(blank(exercises.length, day, part, isStretch))}
-                onAddPart={() => setDraft(blank(exercises.length, day, "", isStretch))}
-              />
+              {open && (
+                <DayBody
+                  exercises={dayExs}
+                  editing={editing}
+                  disabled={offline}
+                  onReorder={(next) => reorderDayExercises(day, next)}
+                  onEdit={(ex) => setDraft({ ...ex })}
+                  onAddExercise={(part) => setDraft(blank(exercises.length, day, part, isStretch))}
+                  onAddPart={() => setDraft(blank(exercises.length, day, "", isStretch))}
+                />
+              )}
             </div>
           );
         }}
       />
 
-      {days.length > 0 && (
-        <button className="add-day" onClick={() => setDraft(blank(exercises.length))} disabled={offline}>
+      {!loading && (editing || exercises.length === 0) && (
+        <button className="btn block add-day" onClick={() => setDraft(blank(exercises.length))} disabled={offline}>
           <IconPlus /> Add workout day
         </button>
       )}
+
+      <Versions onRoutineChanged={load} />
 
       <div className="scroll-pad" />
 
       {menuForDay && (
         <Modal title={menuForDay} onClose={() => setMenuForDay(null)}>
           <p className="modal-msg">Manage this workout day.</p>
-          <div className="form" style={{ gap: 10 }}>
+          <div className="btn-stack">
             <button className="btn block" onClick={() => { setRenameDay(menuForDay); setMenuForDay(null); }}>Rename workout day</button>
             <button className="btn block" onClick={() => doToggleStretchDay(menuForDay)} disabled={busy}>
-              {stretchLabels.has(menuForDay) ? "🧘 Unmark as stretch day" : "🧘 Mark as stretch day"}
+              {stretchLabels.has(menuForDay) ? "Unmark as stretch day" : "Mark as stretch day"}
             </button>
-            <p className="tiny muted" style={{ margin: "-2px 2px 2px" }}>
+            <p className="hint">
               A stretch day sits outside your rotation. On a day you play another sport, it's the routine you check off instead.
             </p>
             <button className="btn danger block" onClick={() => { setDeleteDay(menuForDay); setMenuForDay(null); }}>Delete workout day</button>
@@ -363,16 +363,13 @@ function ExerciseForm({
   return (
     <div>
       <div className="app-head">
-        <div><div className="subt">{draft.id ? "Edit" : "New"}</div><div className="title">{draft.id ? "Edit exercise" : "New exercise"}</div></div>
-        <button className="iconbtn" onClick={onCancel} aria-label="Close">✕</button>
+        <div className="title">{draft.id ? "Edit exercise" : "New exercise"}</div>
+        <button className="link" onClick={onCancel}>Cancel</button>
       </div>
       {offline && (
-        <div className="offline-banner" role="status">
-          <span className="dot" />
-          <div>
-            <div className="ob-title">You're offline</div>
-            <div className="ob-msg">Reconnect to save this exercise — routine changes can't be saved offline.</div>
-          </div>
+        <div className="notice" role="status">
+          <b>You're offline</b>
+          <span>Reconnect to save this exercise. Plan changes can't be saved offline.</span>
         </div>
       )}
       {error && <p className="error">{error}</p>}
@@ -387,9 +384,9 @@ function ExerciseForm({
             newLabel="＋ New workout day…"
             required
           />
-          <span className="tiny muted" style={{ fontWeight: 500 }}>The rotation unit. Each session does one workout day, rotating through them in order.</span>
+          <span className="opt">The rotation unit. Each session does one workout day, rotating through them in order.</span>
         </label>
-        <label>Time of day <span className="muted" style={{ fontWeight: 500 }}>(optional)</span>
+        <label>Time of day <span className="opt">(optional)</span>
           <ComboBox
             value={draft.timeSlot}
             onChange={(v) => set("timeSlot", v)}
@@ -397,7 +394,7 @@ function ExerciseForm({
             placeholder="No time of day — single workout"
             newLabel="＋ New time of day…"
           />
-          <span className="tiny muted" style={{ fontWeight: 500 }}>Leave empty for one flat workout, or split the day into blocks (e.g. Wake up, Main, Mobility).</span>
+          <span className="opt">Leave empty for one flat workout, or split the day into blocks (e.g. Wake up, Main, Mobility).</span>
         </label>
         <div className="row">
           <label>Sets<input type="number" min={1} value={draft.plannedSets} onChange={(e) => set("plannedSets", Number(e.target.value))} /></label>
@@ -410,7 +407,7 @@ function ExerciseForm({
         </div>
         <label>Note (e.g. "per leg")<input value={draft.note} onChange={(e) => set("note", e.target.value)} /></label>
         <label>Rest between sets (seconds)<input type="number" min={0} value={draft.restSeconds} onChange={(e) => set("restSeconds", Number(e.target.value))} /></label>
-        <label>Equipment <span className="muted" style={{ fontWeight: 500 }}>(tap to select — several allowed)</span>
+        <label>Equipment <span className="opt">(tap to select — several allowed)</span>
           <ChipSelect
             values={equipment}
             onChange={(v) => set("equipment", v.join(", "))}
@@ -418,7 +415,7 @@ function ExerciseForm({
             addPlaceholder="Add other equipment…"
           />
         </label>
-        <label>Trained parts <span className="muted" style={{ fontWeight: 500 }}>(tap to select — several allowed)</span>
+        <label>Trained parts <span className="opt">(tap to select — several allowed)</span>
           <ChipSelect
             values={muscles}
             onChange={(v) => set("muscleGroup", v.join(", "))}
@@ -427,12 +424,12 @@ function ExerciseForm({
           />
         </label>
         <label className="check"><input type="checkbox" checked={draft.perSide} onChange={(e) => set("perSide", e.target.checked)} />Left / right sides (e.g. side plank, split squats)</label>
-        {draft.perSide && <p className="tiny muted" style={{ margin: "-6px 2px 0" }}>Each set is logged for both sides — {draft.plannedSets} × {draft.plannedAmount} {draft.unit === "reps" ? "reps" : draft.unit === "seconds" ? "s" : "min"} per side.</p>}
+        {draft.perSide && <p className="hint">Each set is logged for both sides — {draft.plannedSets} × {draft.plannedAmount} {draft.unit === "reps" ? "reps" : draft.unit === "seconds" ? "s" : "min"} per side.</p>}
 
-        <label className="check"><input type="checkbox" checked={!!travel} onChange={(e) => toggleTravel(e.target.checked)} />✈ Travel replacement (used when Travel mode is on)</label>
+        <label className="check"><input type="checkbox" checked={!!travel} onChange={(e) => toggleTravel(e.target.checked)} />Travel replacement (used when Travel mode is on)</label>
         {travel && (
           <div className="travel-edit">
-            <p className="tiny muted" style={{ margin: "0 0 2px" }}>The version you'll do instead while travelling. Logged under this exercise, so your history and stats stay continuous.</p>
+            <p className="hint">The version you'll do instead while travelling. Logged under this exercise, so your history and stats stay continuous.</p>
             <label>Travel exercise name
               <input value={travel.name} onChange={(e) => setT("name", e.target.value)} placeholder="e.g. Wall push-ups" required />
             </label>
@@ -447,7 +444,7 @@ function ExerciseForm({
             </div>
             <label>Note<input value={travel.note} onChange={(e) => setT("note", e.target.value)} placeholder="optional" /></label>
             <label>Rest between sets (seconds)<input type="number" min={0} value={travel.restSeconds} onChange={(e) => setT("restSeconds", Number(e.target.value))} /></label>
-            <label>Equipment <span className="muted" style={{ fontWeight: 500 }}>(tap to select — several allowed)</span>
+            <label>Equipment <span className="opt">(tap to select — several allowed)</span>
               <ChipSelect
                 values={parseList(travel.equipment)}
                 onChange={(v) => setT("equipment", v.join(", "))}

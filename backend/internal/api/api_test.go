@@ -659,3 +659,39 @@ func listVersions(t *testing.T, base string) []domain.RoutineVersion {
 	resp.Body.Close()
 	return list
 }
+
+func TestDayColorsRoundTrip(t *testing.T) {
+	srv, _ := newServer()
+	defer srv.Close()
+
+	get := func() map[string]int {
+		resp := do(t, http.MethodGet, srv.URL+"/api/day-colors", nil)
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("get day colors: got %d", resp.StatusCode)
+		}
+		var got map[string]int
+		if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := get(); got == nil || len(got) != 0 {
+		t.Fatalf("expected an empty map before any are set, got %v", got)
+	}
+
+	resp := do(t, http.MethodPut, srv.URL+"/api/day-colors", map[string]int{"Push": 0, "Pull": 1})
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("put day colors: got %d", resp.StatusCode)
+	}
+	if got := get(); got["Push"] != 0 || got["Pull"] != 1 || len(got) != 2 {
+		t.Fatalf("round trip: got %v", got)
+	}
+
+	resp = do(t, http.MethodPut, srv.URL+"/api/day-colors", map[string]int{"Push": -1})
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("negative index: got %d, want 400", resp.StatusCode)
+	}
+}

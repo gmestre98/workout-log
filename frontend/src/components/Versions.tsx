@@ -5,7 +5,6 @@ import { dayOf, firstOfMonth, todayISO } from "../format";
 import { toast } from "../toast";
 import { useOnline } from "../useOnline";
 import { ConfirmDialog, Modal } from "./Modal";
-import { IconVersions } from "./icons";
 
 const fmtDate = (iso: string) => {
   const d = new Date(iso);
@@ -15,11 +14,11 @@ const fmtDate = (iso: string) => {
 // A version's display name: its note, or its save date if unnamed.
 const versionName = (v: RoutineVersion) => v.note?.trim() || fmtDate(v.createdAt);
 
-// A short "3 days · 6 exercises" line for a version snapshot.
+// A short "3 days, 6 exercises" line for a version snapshot.
 const versionShape = (v: RoutineVersion) => {
   const days = new Set(v.exercises.map((e) => dayOf(e))).size;
   const n = v.exercises.length;
-  return `${days} day${days === 1 ? "" : "s"} · ${n} exercise${n === 1 ? "" : "s"}`;
+  return `${days} day${days === 1 ? "" : "s"}, ${n} exercise${n === 1 ? "" : "s"}`;
 };
 
 // fmtBoundary shows a schedule start date, collapsing a month's 1st to just the
@@ -37,7 +36,9 @@ const GROUPS: { status: VersionStatus; title: string }[] = [
   { status: "past", title: "Past" },
 ];
 
-export function Versions() {
+// Versions is the lower half of the Plan tab: saved copies of the plan and the
+// dates each one applies from.
+export function Versions({ onRoutineChanged }: { onRoutineChanged: () => void }) {
   // Like the routine editor, version changes hit the server directly and can't
   // be queued, so the whole screen is read-only while offline.
   const online = useOnline();
@@ -48,6 +49,7 @@ export function Versions() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
+  const [menuFor, setMenuFor] = useState<RoutineVersion | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [activateFor, setActivateFor] = useState<RoutineVersion | null>(null);
   const [deleteFor, setDeleteFor] = useState<RoutineVersion | null>(null);
@@ -71,7 +73,7 @@ export function Versions() {
     try {
       await api.saveVersion(note, status);
       setSaveOpen(false);
-      toast(status === "future" ? "Saved as a future version" : "Version saved");
+      toast(status === "future" ? "Saved as a planned one" : "Plan saved");
       load();
     } catch (e: any) { setError(String(e.message ?? e)); }
     finally { setBusy(false); }
@@ -83,8 +85,9 @@ export function Versions() {
     try {
       await api.activateVersion(v.id);
       setActivateFor(null);
-      toast("Now using this version");
+      toast("Now using this plan");
       load();
+      onRoutineChanged();
     } catch (e: any) { setError(String(e.message ?? e)); }
     finally { setBusy(false); }
   };
@@ -95,7 +98,7 @@ export function Versions() {
     try {
       await api.deleteVersion(v.id);
       setDeleteFor(null);
-      toast("Version deleted");
+      toast("Saved plan deleted");
       load();
     } catch (e: any) { setError(String(e.message ?? e)); }
     finally { setBusy(false); }
@@ -105,7 +108,7 @@ export function Versions() {
     if (offline) return;
     try {
       await api.setVersionStatus(v.id, status);
-      toast(status === "future" ? "Moved to planned" : "Archived to past");
+      toast(status === "future" ? "Moved to planned" : "Moved to past");
       load();
     } catch (e: any) { setError(String(e.message ?? e)); }
   };
@@ -118,8 +121,9 @@ export function Versions() {
     try {
       await api.loadVersion(v.id);
       setCopyFor(null);
-      toast(`Loaded a copy of "${versionName(v)}" into Routine — edit, then Save version`);
+      toast(`Loaded a copy of "${versionName(v)}". Edit it, then save it`);
       load();
+      onRoutineChanged();
     } catch (e: any) { setError(String(e.message ?? e)); }
     finally { setBusy(false); }
   };
@@ -130,7 +134,7 @@ export function Versions() {
     try {
       await api.renameVersion(v.id, note);
       setRenameFor(null);
-      toast(note ? "Version renamed" : "Version name cleared");
+      toast(note ? "Plan renamed" : "Plan name cleared");
       load();
     } catch (e: any) { setError(String(e.message ?? e)); }
     finally { setBusy(false); }
@@ -142,7 +146,7 @@ export function Versions() {
     try {
       await api.setAssignment(startDate, versionId);
       setAssignOpen(false);
-      toast("Version scheduled");
+      toast("Plan scheduled");
       load();
     } catch (e: any) { setError(String(e.message ?? e)); }
     finally { setBusy(false); }
@@ -173,91 +177,72 @@ export function Versions() {
     finally { setBusy(false); }
   };
 
+  const menu = menuFor && {
+    v: menuFor,
+    // Closes the menu, then runs the picked action.
+    pick: (fn: () => void) => () => { setMenuFor(null); fn(); },
+  };
+
   return (
     <div>
-      <div className="app-head">
-        <div>
-          <div className="subt">Library</div>
-          <div className="title">Versions</div>
-        </div>
+      <div className="sec-head">
+        <h2>Saved plans</h2>
+        <button className="link" onClick={() => setSaveOpen(true)} disabled={offline}>Save this one</button>
       </div>
-
-      {offline && (
-        <div className="offline-banner" role="status">
-          <span className="dot" />
-          <div>
-            <div className="ob-title">You're offline</div>
-            <div className="ob-msg">Saving and switching versions is paused until you're back online. Daily logging still works offline.</div>
-          </div>
-        </div>
-      )}
-
       {error && <p className="error">{error}</p>}
-
-      <button className="save-cta" onClick={() => setSaveOpen(true)} disabled={offline}>
-        <span className="ico"><IconVersions /></span>
-        <span className="tx">
-          <span className="t">Save current routine as a version</span>
-          <span className="d">Snapshot today's plan — switch back anytime</span>
-        </span>
-      </button>
-
-      {loading && <p className="empty">Loading…</p>}
-
+      {loading && versions.length === 0 && <p className="empty">Loading…</p>}
       {!loading && versions.length === 0 && (
-        <div className="card" style={{ padding: 15, marginTop: 12 }}>
-          <p className="tiny muted" style={{ textAlign: "center", padding: "8px 0" }}>
-            No versions yet. Save one to snapshot your current routine — then keep past, current and planned versions side by side and switch between them anytime.
-          </p>
-        </div>
+        <p className="hint">Save your plan to keep a copy. You can keep past, current and future plans side by side and switch between them anytime.</p>
+      )}
+      <div className="rows">
+        {GROUPS.flatMap(({ status, title }) =>
+          versions.filter((v) => v.status === status).map((v) => (
+            <button key={v.id} className="row" onClick={() => setMenuFor(v)} disabled={offline}>
+              <span><b>{versionName(v)}</b><small>{versionShape(v)}{v.note?.trim() ? `, saved ${fmtDate(v.createdAt)}` : ""}</small></span>
+              <span className={status === "current" ? "ok" : ""}>{title}</span>
+            </button>
+          ))
+        )}
+      </div>
+
+      {(versions.length > 0 || schedule.length > 0) && (
+        <>
+          <div className="sec-head">
+            <h2>Schedule</h2>
+            {versions.length > 0 && <button className="link" onClick={() => setAssignOpen(true)} disabled={offline}>Add</button>}
+          </div>
+          <ScheduleList
+            schedule={schedule}
+            versions={versions}
+            disabled={offline}
+            onEdit={setEditAssign}
+            onUnassign={doUnassign}
+          />
+        </>
       )}
 
-      {GROUPS.map(({ status, title }) => {
-        const items = versions.filter((v) => v.status === status);
-        if (items.length === 0) return null;
-        return (
-          <div key={status}>
-            <div className="sec-head">
-              <span className="slot-title">{title}</span>
-              <span className="sec-count num">{items.length}</span>
-            </div>
-            {items.map((v) => (
-              <VersionCard
-                key={v.id}
-                version={v}
-                disabled={offline}
-                onActivate={() => setActivateFor(v)}
-                onEditCopy={() => setCopyFor(v)}
-                onRename={() => setRenameFor(v)}
-                onRelabel={(s) => relabel(v, s)}
-                onDelete={() => setDeleteFor(v)}
-              />
-            ))}
+      {menu && (
+        <Modal title={versionName(menu.v)} onClose={() => setMenuFor(null)}>
+          <p className="modal-msg">{versionShape(menu.v)}{menu.v.status === "current" ? ", in use now" : ""}</p>
+          <div className="btn-stack">
+            {menu.v.status !== "current" && <button className="btn primary block" onClick={menu.pick(() => setActivateFor(menu.v))}>Use this plan</button>}
+            <button className="btn block" onClick={menu.pick(() => setCopyFor(menu.v))}>Edit a copy</button>
+            <button className="btn block" onClick={menu.pick(() => setRenameFor(menu.v))}>Rename</button>
+            {menu.v.status === "past" && <button className="btn block" onClick={menu.pick(() => relabel(menu.v, "future"))}>Move to planned</button>}
+            {menu.v.status === "future" && <button className="btn block" onClick={menu.pick(() => relabel(menu.v, "past"))}>Move to past</button>}
+            <button className="btn danger block" onClick={menu.pick(() => setDeleteFor(menu.v))}>Delete</button>
+            <button className="btn ghost block" onClick={() => setMenuFor(null)}>Close</button>
           </div>
-        );
-      })}
-
-      <div className="sec-head" style={{ marginTop: 22 }}>
-        <span className="slot-title">Schedule</span>
-        {versions.length > 0 && <button className="link" onClick={() => setAssignOpen(true)} disabled={offline}>Assign</button>}
-      </div>
-      <ScheduleList
-        schedule={schedule}
-        versions={versions}
-        disabled={offline}
-        onEdit={setEditAssign}
-        onUnassign={doUnassign}
-      />
-
-      <div className="scroll-pad" />
+        </Modal>
+      )}
 
       {saveOpen && (
         <SaveVersionDialog busy={busy} onSave={doSaveVersion} onCancel={() => setSaveOpen(false)} />
       )}
       {activateFor && (
         <ConfirmDialog
-          title="Use this version?"
-          message={`Your routine will be replaced with this version (${versionShape(activateFor)})${activateFor.note ? ` — “${activateFor.note}”` : ""}. Your logged history is untouched.`}
+          title="Use this plan?"
+          message={`Your current plan will be replaced with “${versionName(activateFor)}” (${versionShape(activateFor)}). Your logged history is untouched.`}
           confirmLabel="Use it"
           busy={busy}
           onConfirm={() => doActivate(activateFor)}
@@ -266,8 +251,8 @@ export function Versions() {
       )}
       {deleteFor && (
         <ConfirmDialog
-          title="Delete version?"
-          message={`This permanently removes the version "${versionName(deleteFor)}". Your routine and logged history are not affected.`}
+          title="Delete saved plan?"
+          message={`This permanently removes the saved plan "${versionName(deleteFor)}". Your current plan and logged history are not affected.`}
           confirmLabel="Delete"
           danger
           busy={busy}
@@ -278,7 +263,7 @@ export function Versions() {
       {copyFor && (
         <ConfirmDialog
           title="Edit a copy?"
-          message={`Loads a copy of "${versionName(copyFor)}" (${versionShape(copyFor)}) into your Routine so you can change a few and Save as a new version. This replaces what's currently in the routine editor.`}
+          message={`Loads a copy of "${versionName(copyFor)}" (${versionShape(copyFor)}) so you can change it and save it as a new plan. This replaces what's in your plan right now.`}
           confirmLabel="Load copy"
           busy={busy}
           onConfirm={() => doEditCopy(copyFor)}
@@ -324,8 +309,8 @@ function RenameVersionDialog({
 }) {
   const [note, setNote] = useState(version.note ?? "");
   return (
-    <Modal title="Rename version" onClose={busy ? undefined : onCancel}>
-      <p className="modal-msg">Give this workout version a name. Leave it empty to show its save date instead.</p>
+    <Modal title="Rename plan" onClose={busy ? undefined : onCancel}>
+      <p className="modal-msg">Give this plan a name. Leave it empty to show its save date instead.</p>
       <form className="form" onSubmit={(e) => { e.preventDefault(); onSave(note.trim()); }}>
         <label>Name
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Winter block, deload week" autoFocus />
@@ -352,36 +337,25 @@ function ScheduleList({
 }) {
   const byId = useMemo(() => new Map(versions.map((v) => [v.id, v])), [versions]);
   if (schedule.length === 0) {
-    return (
-      <div className="card" style={{ padding: 15 }}>
-        <p className="tiny muted" style={{ textAlign: "center", padding: "8px 0" }}>
-          No schedule yet. Assign a version a start date (usually the 1st of a month) — it becomes the routine used for tracking every day from then until the next scheduled version.
-        </p>
-      </div>
-    );
+    return <p className="hint">Give a saved plan a start date and it becomes the one used for tracking from then until the next scheduled plan.</p>;
   }
   return (
-    <>
+    <div className="rows">
       {schedule.map((a, i) => {
         const v = byId.get(a.versionId);
         const next = schedule[i + 1];
         return (
-          <div key={a.startDate} className="card sched">
-            <div className="sched-body">
-              <div className="sched-range num">
-                {fmtBoundary(a.startDate)}{next ? ` → ${fmtBoundary(next.startDate)}` : " onward"}
-              </div>
-              <div className="tiny muted">
-                {v ? versionName(v) : "Deleted version — remove this entry"}
-                {v ? ` · ${versionShape(v)}` : ""}
-              </div>
-            </div>
+          <div key={a.startDate} className="row">
+            <span>
+              <b>{v ? versionName(v) : "Deleted plan, remove this entry"}</b>
+              <small>{next ? `${fmtBoundary(a.startDate)} to ${fmtBoundary(next.startDate)}` : `From ${fmtBoundary(a.startDate)}`}</small>
+            </span>
             <button className="link" onClick={() => onEdit(a)} disabled={disabled}>Edit</button>
             <button className="link danger" onClick={() => onUnassign(a.startDate)} disabled={disabled}>Remove</button>
           </div>
         );
       })}
-    </>
+    </div>
   );
 }
 
@@ -398,13 +372,13 @@ function AssignVersionDialog({
   const [startDate, setStartDate] = useState(initial?.startDate ?? firstOfMonth(todayISO()));
   const [versionId, setVersionId] = useState(initial?.versionId ?? versions[0]?.id ?? "");
   return (
-    <Modal title={editing ? "Edit schedule entry" : "Schedule a version"} onClose={busy ? undefined : onCancel}>
-      <p className="modal-msg">Sets which version is in effect from a given date — the routine used for tracking every day from then until the next scheduled version. Pick the 1st of a month for a monthly plan, or any day for a mid-month change. Move the date earlier to cover more history.</p>
-      <div className="form" style={{ gap: 14 }}>
+    <Modal title={editing ? "Edit schedule entry" : "Schedule a plan"} onClose={busy ? undefined : onCancel}>
+      <p className="modal-msg">Sets which plan is used for tracking from a given date until the next scheduled one. Pick the 1st of a month for a monthly plan, or any day for a mid-month change. Move the date earlier to cover more history.</p>
+      <div className="form">
         <label>In effect from
           <input type="date" value={startDate} onChange={(e) => e.target.value && setStartDate(e.target.value)} />
         </label>
-        <label>Version
+        <label>Plan
           <select value={versionId} onChange={(e) => setVersionId(e.target.value)}>
             {versions.map((v) => (
               <option key={v.id} value={v.id}>{versionName(v)} ({v.status})</option>
@@ -422,59 +396,6 @@ function AssignVersionDialog({
   );
 }
 
-function VersionCard({
-  version, disabled, onActivate, onEditCopy, onRename, onRelabel, onDelete,
-}: {
-  version: RoutineVersion;
-  disabled?: boolean;
-  onActivate: () => void;
-  onEditCopy: () => void;
-  onRename: () => void;
-  onRelabel: (status: "future" | "past") => void;
-  onDelete: () => void;
-}) {
-  const isCurrent = version.status === "current";
-  const meta: Record<VersionStatus, { label: string; cls: string }> = {
-    current: { label: "In use", cls: "current" },
-    future: { label: "Planned", cls: "future" },
-    past: { label: "Past", cls: "past" },
-  };
-  const m = meta[version.status] ?? meta.past;
-  return (
-    <div className={`card version ${isCurrent ? "is-current" : ""}`}>
-      <div className="version-top">
-        <button className="version-title" onClick={onRename} aria-label="Rename version" disabled={disabled}>
-          <div className="version-name">{versionName(version)}</div>
-          <div className="tiny muted">
-            {versionShape(version)}{version.note?.trim() ? ` · saved ${fmtDate(version.createdAt)}` : ""}
-          </div>
-        </button>
-        <span className={`pillbadge ${m.cls}`}>{m.label}</span>
-      </div>
-      <div className="version-actions">
-        <div className="version-actions-l">
-          {isCurrent ? (
-            <span className="tiny muted">Currently in use</span>
-          ) : (
-            <button className="link" onClick={onActivate} disabled={disabled}>Set as current</button>
-          )}
-          <button className="link" onClick={onEditCopy} disabled={disabled}>Edit a copy</button>
-          <button className="link" onClick={onRename} disabled={disabled}>Rename</button>
-        </div>
-        <div className="version-actions-r">
-          {version.status !== "future" && !isCurrent && (
-            <button className="link" onClick={() => onRelabel("future")} disabled={disabled}>Plan</button>
-          )}
-          {version.status !== "past" && !isCurrent && (
-            <button className="link" onClick={() => onRelabel("past")} disabled={disabled}>Archive</button>
-          )}
-          <button className="link danger" onClick={onDelete} disabled={disabled}>Delete</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function SaveVersionDialog({
   busy, onSave, onCancel,
 }: {
@@ -485,9 +406,9 @@ function SaveVersionDialog({
   const [note, setNote] = useState("");
   const [status, setStatus] = useState<VersionStatus>("current");
   return (
-    <Modal title="Save workout version" onClose={busy ? undefined : onCancel}>
-      <p className="modal-msg">Snapshots your current routine so you can look back on it or switch to it later.</p>
-      <div className="form" style={{ gap: 14 }}>
+    <Modal title="Save this plan" onClose={busy ? undefined : onCancel}>
+      <p className="modal-msg">Keeps a copy of your current plan so you can look back on it or switch to it later.</p>
+      <div className="form">
         <label>Name / note (optional)
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Winter block, deload week" autoFocus />
         </label>
@@ -511,7 +432,7 @@ function SaveVersionDialog({
       <div className="modal-btns">
         <button className="btn ghost" onClick={onCancel} disabled={busy}>Cancel</button>
         <button className="btn primary" onClick={() => onSave(note.trim(), status)} disabled={busy}>
-          {busy ? "Saving…" : "Save version"}
+          {busy ? "Saving…" : "Save plan"}
         </button>
       </div>
     </Modal>

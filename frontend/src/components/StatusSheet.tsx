@@ -59,25 +59,27 @@ export function StatusSheet({
       <div className="sheet-backdrop" onClick={onClose} />
       <div className="sheet" role="dialog" aria-label="Log what happened">
         <div className="sheet-grabber" />
-        <div style={{ margin: "8px 2px 14px" }}>
-          <div className="ex-name" style={{ fontSize: 18 }}>What happened?</div>
-          <div className="ex-meta">{h.dow} · {h.label} — no routine logged</div>
+        <div className="sheet-head">
+          <div>
+            <div className="sheet-title">What happened?</div>
+            <p>{h.dow[0]}{h.dow.slice(1).toLowerCase()} {h.label}</p>
+          </div>
         </div>
 
-        <div className="ls-seg" role="group" aria-label="Day type" style={{ display: "flex", width: "100%" }}>
-          <button type="button" className={status === "cross" ? "active" : ""} style={{ flex: 1 }} onClick={() => setStatus("cross")}>
-            🏃 Sport + stretch
+        <div className="segmented" role="group" aria-label="Day type">
+          <button type="button" className={`seg ${status === "cross" ? "active" : ""}`} aria-pressed={status === "cross"} onClick={() => setStatus("cross")}>
+            Sport and stretch
           </button>
-          <button type="button" className={status === "skipped" ? "active" : ""} style={{ flex: 1 }} onClick={() => setStatus("skipped")}>
-            ⏸ Couldn't train
+          <button type="button" className={`seg ${status === "skipped" ? "active" : ""}`} aria-pressed={status === "skipped"} onClick={() => setStatus("skipped")}>
+            Couldn't train
           </button>
         </div>
 
-        <div style={{ marginTop: 16 }}>
-          <div className="tiny muted" style={{ marginBottom: 8, fontWeight: 650 }}>
+        <div className="form">
+          <div className="field-label">
             {status === "cross"
-              ? "Which sport? (tap or add your own — then check off your stretches)"
-              : "Why did you miss it? (tap or add your own)"}
+              ? "Which sport? Pick or add your own, then check off your stretches."
+              : "Why did you miss it? Pick or add your own."}
           </div>
           <ChipSelect
             values={tags}
@@ -85,26 +87,19 @@ export function StatusSheet({
             options={options}
             addPlaceholder={status === "cross" ? "Add a sport…" : "Add a reason…"}
           />
-        </div>
-
-        <label style={{ display: "block", marginTop: 16 }}>
-          <span className="tiny muted" style={{ fontWeight: 650 }}>Note (optional)</span>
+          <label>Note (optional)
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder={status === "cross" ? "e.g. 2h bouldering session" : "e.g. slept badly, back to it tomorrow"}
             rows={2}
-            style={{
-              width: "100%", marginTop: 6, resize: "vertical", font: "inherit",
-              padding: "10px 12px", border: "1px solid var(--line)", borderRadius: 12,
-              background: "var(--bg)", color: "var(--ink)", boxSizing: "border-box",
-            }}
           />
-        </label>
+          </label>
+        </div>
 
-        <button className="btn primary block" style={{ marginTop: 16 }} onClick={save}>Save</button>
+        <button className="btn primary block tall" onClick={save}>Save</button>
         {current.status && (
-          <button className="link" style={{ marginTop: 12, display: "block", width: "100%", textAlign: "center", color: "var(--ink-2)" }} onClick={() => { onClear(); onClose(); }}>
+          <button className="btn ghost block" onClick={() => { onClear(); onClose(); }}>
             Clear this entry
           </button>
         )}

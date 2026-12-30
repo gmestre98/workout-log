@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clockTotals, workoutClock, type ClockState } from "./timer";
+import { clockTotals, setClock, workoutClock, type ClockState } from "./timer";
 
 const base: ClockState = { phase: "idle", trainingMs: 0, restMs: 0, segStart: null };
 
@@ -58,5 +58,24 @@ describe("persisted schema", () => {
     const raw = JSON.parse(localStorage.getItem("wl.clock.2099-01-03")!);
     expect(raw.v).toBe(2);
     expect(raw.phase).toBe("training");
+  });
+});
+
+describe("rest countdown", () => {
+  it("remembers its full length, grows with added rest, and follows an exercise switch", () => {
+    const d = "2026-01-09";
+    setClock.logged(d, 60);
+    const ends = setClock.get(d).restEndsAt!;
+    setClock.addRest(d, 15);
+    expect(setClock.get(d).restTotalMs).toBe(75_000);
+    expect(setClock.get(d).restEndsAt).toBe(ends + 15_000);
+    setClock.select(d, "next");
+    expect(setClock.get(d)).toMatchObject({ exerciseId: "next", restTotalMs: 75_000, restEndsAt: ends + 15_000 });
+  });
+
+  it("ignores added rest when nothing is counting down", () => {
+    const d = "2026-01-10";
+    setClock.addRest(d, 15);
+    expect(setClock.get(d).restEndsAt).toBeNull();
   });
 });

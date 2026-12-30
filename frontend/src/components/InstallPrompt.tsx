@@ -86,7 +86,7 @@ export function InstallPrompt() {
         )}
       </div>
       <div className="act">
-        {mode === "android" && <button className="btn primary" style={{ padding: "9px 14px" }} onClick={install}>Install</button>}
+        {mode === "android" && <button className="btn primary" onClick={install}>Install</button>}
         <button className="x" onClick={dismiss} aria-label="Dismiss">✕</button>
       </div>
     </div>

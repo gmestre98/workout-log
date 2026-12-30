@@ -188,10 +188,11 @@ export interface SetState {
   start: number | null; // epoch ms the current run began, or null when frozen
   reps: number | null; // editable rep count for rep-based sets; null = planned
   restEndsAt: number | null; // epoch ms the rest countdown ends
+  restTotalMs: number; // full length of that countdown, to draw how much is left
   beeped: boolean; // target-reached chime already played for this set
 }
 
-const EMPTY_SET: SetState = { exerciseId: null, running: false, accumMs: 0, start: null, reps: null, restEndsAt: null, beeped: false };
+const EMPTY_SET: SetState = { exerciseId: null, running: false, accumMs: 0, start: null, reps: null, restEndsAt: null, restTotalMs: 0, beeped: false };
 const setStore = new Map<string, SetState>();
 const setListeners = new Set<() => void>();
 const setKey = (date: string) => `wl.set.${date}`;
@@ -213,6 +214,7 @@ function loadSet(date: string): SetState {
           start: p.start ?? null,
           reps: p.reps ?? null,
           restEndsAt: p.restEndsAt ?? null,
+          restTotalMs: p.restTotalMs ?? 0,
           beeped: !!p.beeped,
         };
       }
@@ -242,7 +244,7 @@ export const setClock = {
   select(date: string, exerciseId: string) {
     const s = loadSet(date);
     if (s.exerciseId === exerciseId) return;
-    writeSet(date, { ...EMPTY_SET, exerciseId, restEndsAt: s.restEndsAt });
+    writeSet(date, { ...EMPTY_SET, exerciseId, restEndsAt: s.restEndsAt, restTotalMs: s.restTotalMs });
   },
 
   // Begin (or resume) timing the current set.
@@ -281,7 +283,15 @@ export const setClock = {
     writeSet(date, {
       ...s, running: false, accumMs: 0, start: null, reps: null, beeped: false,
       restEndsAt: restSeconds > 0 ? Date.now() + restSeconds * 1000 : null,
+      restTotalMs: restSeconds * 1000,
     });
+  },
+
+  // Lengthen a running rest countdown.
+  addRest(date: string, seconds: number) {
+    const s = loadSet(date);
+    if (s.restEndsAt === null) return;
+    writeSet(date, { ...s, restEndsAt: s.restEndsAt + seconds * 1000, restTotalMs: s.restTotalMs + seconds * 1000 });
   },
 
   // Stop the whole workout: freeze the set and drop any rest countdown.

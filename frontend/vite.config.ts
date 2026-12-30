@@ -12,6 +12,8 @@ export default defineConfig({
       registerType: "autoUpdate",
       includeAssets: ["favicon.svg", "apple-touch-icon.png"],
       workbox: {
+        // The typeface is part of the app shell, so it is there offline too.
+        globPatterns: ["**/*.{js,css,html,woff2}"],
         // The service worker's SPA navigation fallback must NOT swallow server
         // routes: /auth/* (Google OAuth redirects) and /api/* must hit the
         // network, otherwise clicking "Sign in" just re-serves index.html.
@@ -38,9 +40,9 @@ export default defineConfig({
       manifest: {
         name: "Workout Log",
         short_name: "Workout Log",
-        description: "Track your daily workout routine, dawn to dusk",
-        theme_color: "#15110e",
-        background_color: "#15110e",
+        description: "Track your daily workout routine, one exercise at a time",
+        theme_color: "#eef0f1",
+        background_color: "#eef0f1",
         display: "standalone",
         start_url: "/",
         icons: [
