@@ -68,10 +68,10 @@ export function StatusSheet({
 
         <div className="segmented" role="group" aria-label="Day type">
           <button type="button" className={`seg ${status === "cross" ? "active" : ""}`} aria-pressed={status === "cross"} onClick={() => setStatus("cross")}>
-            Sport and stretch
+            Another sport
           </button>
           <button type="button" className={`seg ${status === "skipped" ? "active" : ""}`} aria-pressed={status === "skipped"} onClick={() => setStatus("skipped")}>
-            Couldn't train
+            Didn't train
           </button>
         </div>
 

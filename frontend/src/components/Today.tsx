@@ -562,6 +562,15 @@ export function Today({ email, jump }: {
   );
   const openStatus = (s: DayStatus) => { setSheetStatus(s); setStatusOpen(true); };
 
+  // Right under the title until something is logged; below the list once the
+  // routine is under way, for a session cut short.
+  const otherDay = day && !day.status && (
+    <div className={`other${dayLogged ? " low" : ""}`}>
+      <button className="btn" onClick={() => openStatus("cross")}>I did another sport</button>
+      <button className="btn" onClick={() => openStatus("skipped")}>I didn't train</button>
+    </div>
+  );
+
   return (
     <div className="screen-body">
       <div className="today-head">
@@ -625,6 +634,7 @@ export function Today({ email, jump }: {
         </div>
       </section>
 
+      {!dayLogged && otherDay}
       {useTravel && travelBar}
 
       {day?.status && (
@@ -663,15 +673,7 @@ export function Today({ email, jump }: {
         </div>
       ))}
 
-      {day && !day.status && !dayLogged && (
-        <div className="other">
-          <span>Not doing the routine?</span>
-          <div>
-            <button className="btn" onClick={() => openStatus("cross")}>I did a sport</button>
-            <button className="btn" onClick={() => openStatus("skipped")}>I couldn't train</button>
-          </div>
-        </div>
-      )}
+      {dayLogged && !allLogged && otherDay}
 
       {day && !useTravel && travelBar}
 
