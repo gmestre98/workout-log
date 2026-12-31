@@ -7,7 +7,7 @@ import {
   dayOf, effectiveVersionId, exerciseCompletion, formatPercent, newLog, nextWorkoutDay,
   orderedWorkoutDays, routineForDate, setMeta, shortDay, stretchDayLabels, todayISO, weekOf,
 } from "../format";
-import { labelHue, logHue, useDayColors } from "../dayColors";
+import { labelHue, logHues, useDayColors } from "../dayColors";
 import { getTravelMode, setTravelMode, getTravelOff, setTravelOff } from "../travel";
 import { clockTotals, setClock, workoutClock } from "../timer";
 import { Barbell } from "./Barbell";
@@ -28,7 +28,7 @@ const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 const FOLD_MS = 1200;
 
 const STATUS_VERB: Record<DayStatus, string> = {
-  cross: "Sport and stretch",
+  cross: "Another sport",
   skipped: "Skipped the routine",
 };
 
@@ -597,14 +597,14 @@ export function Today({ email, jump }: {
           const routine = log ? activeRoutineForDay(log, schedule, versions, liveExercises) : [];
           const trained = !!log && dayMoved(log);
           const done = log ? (log.status === "cross" ? 1 : dayCompletion(routine, log)) : 0;
-          const h = trained ? logHue(log, routine, colors) : d === date ? hue : "none";
+          const hues = trained ? logHues(log, routine, colors) : [d === date ? hue : "none" as const];
           return (
             <div key={d} className={`week-day${d === date ? " on" : ""}`}>
               <span aria-hidden>{WEEKDAYS[i]}</span>
               <DayDot
-                date={d} hue={h} fraction={done} trained={trained}
+                date={d} hues={hues} fraction={done} trained={trained}
                 today={d === today} selected={d === date} disabled={d > today}
-                label={`${dayHeader(d).label}, ${trained ? `${log?.status === "cross" ? "sport" : shortDay(log?.workoutDay || "Full routine")}, ${formatPercent(done)}` : log?.status === "skipped" ? "skipped" : "nothing logged"}`}
+                label={`${dayHeader(d).label}, ${trained ? `${log?.status === "cross" ? (hues[1] ? `sport and ${shortDay(log.workoutDay || "routine")}` : "sport") : shortDay(log?.workoutDay || "Full routine")}, ${formatPercent(done)}` : log?.status === "skipped" ? "skipped" : "nothing logged"}`}
                 onClick={() => setDate(d)}
               />
             </div>
@@ -638,7 +638,7 @@ export function Today({ email, jump }: {
       {useTravel && travelBar}
 
       {day?.status && (
-        <button className="strip" onClick={() => openStatus(day.status!)} aria-label="Edit what happened">
+        <button className={`strip${day.status === "cross" ? " sport hue-sky" : ""}`} onClick={() => openStatus(day.status!)} aria-label="Edit what happened">
           <span className="strip-txt">
             <b>{STATUS_VERB[day.status]}</b>
             <span>{(day.statusTags ?? []).join(", ") || "No type set"}{day.statusNote ? `: ${day.statusNote}` : ""}</span>

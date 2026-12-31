@@ -57,7 +57,8 @@ profile popup (`frontend/src/components/ProfileMenu.tsx`).
 
 Colour belongs to workout days; everything you can press is ink. Each rotation
 day keeps one of five hues (`frontend/src/dayColors.ts`, stored server-side via
-`/api/day-colors`), and stretch/sport days are always sage. A `.hue-*` class sets
+`/api/day-colors`), and stretch days are always sage and
+another sport is always sky; a day with both splits its circle. A `.hue-*` class sets
 `--day` / `--on` (full-bleed background and its text) and `--hue` (small marks).
 
 ## Agent rules

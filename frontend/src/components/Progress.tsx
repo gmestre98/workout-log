@@ -6,7 +6,7 @@ import {
   activeRoutineForDay, addDaysISO, computeStreak, dayCompletion, dayHeader, dayMoved, dayOf, formatDuration, formatPercent,
   monthRange, muscleBreakdown, orderedWorkoutDays, shortDay, todayISO, trainingSecondsOf,
 } from "../format";
-import { labelHue, logHue, useDayColors, type Hue } from "../dayColors";
+import { hueClass, labelHue, logHues, useDayColors, type Hue } from "../dayColors";
 import { DayDot } from "./DayDot";
 import { IconChevron } from "./icons";
 
@@ -121,7 +121,7 @@ export function Progress({ onOpenDay }: { onOpenDay: (date: string) => void }) {
     const trained = !!log && dayMoved(log);
     return {
       date, log, trained,
-      hue: trained ? logHue(log, routine, colors) : ("none" as Hue),
+      hues: trained ? logHues(log, routine, colors) : (["none"] as Hue[]),
       // A sport day counts as a full workout even without stretches ticked off.
       fraction: log ? (log.status === "cross" ? 1 : dayCompletion(routine, log)) : 0,
     };
@@ -130,8 +130,12 @@ export function Progress({ onOpenDay }: { onOpenDay: (date: string) => void }) {
     const out = new Map<string, Hue>();
     for (const c of cells) {
       if (!c.log || !c.trained) continue;
-      const name = c.log.status === "cross" ? "Sport" : c.log.workoutDay ? shortDay(c.log.workoutDay) : "Full routine";
-      if (!out.has(name)) out.set(name, c.hue);
+      const sport = c.log.status === "cross";
+      const routine = c.log.workoutDay ? shortDay(c.log.workoutDay) : "Full routine";
+      c.hues.forEach((hue, i) => {
+        const name = sport && i === 0 ? "Sport" : routine;
+        if (!out.has(name)) out.set(name, hue);
+      });
     }
     return [...out.entries()];
   }, [cells]);
@@ -215,7 +219,7 @@ export function Progress({ onOpenDay }: { onOpenDay: (date: string) => void }) {
             {Array.from({ length: leadBlanks }, (_, i) => <span key={`b${i}`} />)}
             {cells.map((c) => (
               <DayDot
-                key={c.date} date={c.date} hue={c.hue} fraction={c.fraction} trained={c.trained}
+                key={c.date} date={c.date} hues={c.hues} fraction={c.fraction} trained={c.trained}
                 today={c.date === todayISO()} disabled={c.date > todayISO()}
                 label={`${dayHeader(c.date).label}, ${c.log && (c.trained || c.log.status) ? `${dayTitle(c.log)}${c.trained ? `, ${formatPercent(c.fraction)}` : ""}` : "nothing logged"}`}
                 onClick={() => onOpenDay(c.date)}
@@ -308,7 +312,7 @@ export function Progress({ onOpenDay }: { onOpenDay: (date: string) => void }) {
                   const c = cells[Number(d.date.slice(8)) - 1];
                   const h = dayHeader(d.date);
                   return (
-                    <button key={d.date} className={`row hue-${c.hue}`} onClick={() => onOpenDay(d.date)}>
+                    <button key={d.date} className={`row ${hueClass(c.hues)}`} onClick={() => onOpenDay(d.date)}>
                       <i className="plate-dot" />
                       <span><b>{dayTitle(d)}</b><small>{h.dow[0]}{h.dow.slice(1).toLowerCase()} {h.label}</small></span>
                       <span className="num">{d.status === "cross" ? "Done" : d.status === "skipped" && !c.trained ? "" : formatPercent(c.fraction)}</span>

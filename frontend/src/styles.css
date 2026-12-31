@@ -16,28 +16,28 @@
   --bg: #eef0f1; --surface: #ffffff; --surface-2: #e4e7e9; --inset: #f5f6f7;
   --ink: #14171a; --ink-2: #555d65; --ink-3: #636b73; --line: #d6dadd; --empty: #d9dde0;
   --ok: #1d7f4b; --danger: #b83227; --shadow: 0 12px 36px rgba(20, 23, 26, .16);
-  --clay: #b4533a; --denim: #2f5f9e; --ochre: #d9a02e; --plum: #7e2e63; --lavender: #a78bdc; --sage: #45a07c;
+  --clay: #b4533a; --denim: #2f5f9e; --ochre: #d9a02e; --plum: #7e2e63; --lavender: #a78bdc; --sage: #45a07c; --sky: #51c8f5;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) { :root {
   --bg: #111416; --surface: #1c2024; --surface-2: #2b3136; --inset: #15191c;
   --ink: #f1f3f4; --ink-2: #a7b0b8; --ink-3: #949da5; --line: #30363c; --empty: #30363c;
   --ok: #4fbd85; --danger: #f0776b; --shadow: 0 12px 36px rgba(0, 0, 0, .55);
-  --clay: #bd5a40; --denim: #4678ba; --ochre: #c5962b; --plum: #8b3a86; --lavender: #ac86ea; --sage: #4aa585;
+  --clay: #bd5a40; --denim: #4678ba; --ochre: #c5962b; --plum: #8b3a86; --lavender: #ac86ea; --sage: #4aa585; --sky: #7ad3f7;
   color-scheme: dark;
 } }
 :root[data-theme="dark"] {
   --bg: #111416; --surface: #1c2024; --surface-2: #2b3136; --inset: #15191c;
   --ink: #f1f3f4; --ink-2: #a7b0b8; --ink-3: #949da5; --line: #30363c; --empty: #30363c;
   --ok: #4fbd85; --danger: #f0776b; --shadow: 0 12px 36px rgba(0, 0, 0, .55);
-  --clay: #bd5a40; --denim: #4678ba; --ochre: #c5962b; --plum: #8b3a86; --lavender: #ac86ea; --sage: #4aa585;
+  --clay: #bd5a40; --denim: #4678ba; --ochre: #c5962b; --plum: #8b3a86; --lavender: #ac86ea; --sage: #4aa585; --sky: #7ad3f7;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
   --bg: #eef0f1; --surface: #ffffff; --surface-2: #e4e7e9; --inset: #f5f6f7;
   --ink: #14171a; --ink-2: #555d65; --ink-3: #636b73; --line: #d6dadd; --empty: #d9dde0;
   --ok: #1d7f4b; --danger: #b83227; --shadow: 0 12px 36px rgba(20, 23, 26, .16);
-  --clay: #b4533a; --denim: #2f5f9e; --ochre: #d9a02e; --plum: #7e2e63; --lavender: #a78bdc; --sage: #45a07c;
+  --clay: #b4533a; --denim: #2f5f9e; --ochre: #d9a02e; --plum: #7e2e63; --lavender: #a78bdc; --sage: #45a07c; --sky: #51c8f5;
   color-scheme: light;
 }
 
@@ -49,7 +49,15 @@
 .hue-plum { --hue: var(--plum); --day: #7e2e63; --on: #fff; --on-hue: #fff; }
 .hue-lavender { --hue: var(--lavender); --day: #a78bdc; --on: #14171a; --on-hue: #14171a; }
 .hue-sage { --hue: var(--sage); --day: #45a07c; --on: #14171a; --on-hue: #14171a; }
+.hue-sky { --hue: var(--sky); --day: #51c8f5; --on: #14171a; --on-hue: #14171a; }
 .hue-none { --hue: var(--ink-3); --day: #3a4148; --on: #fff; --on-hue: var(--bg); }
+/* A day with two colours: --hue on one half, --hue-2 on the other. */
+.with-clay { --hue-2: var(--clay); --on-2: #fff; }
+.with-denim { --hue-2: var(--denim); --on-2: #fff; }
+.with-ochre { --hue-2: var(--ochre); --on-2: #14171a; }
+.with-plum { --hue-2: var(--plum); --on-2: #fff; }
+.with-lavender { --hue-2: var(--lavender); --on-2: #14171a; }
+.with-sage { --hue-2: var(--sage); --on-2: #14171a; }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body, #root { height: 100%; }
@@ -134,6 +142,11 @@ svg.up { transform: rotate(180deg); }
 .dot { width: 44px; height: 44px; display: grid; place-items: center; margin: 0 auto; border-radius: 50%; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; position: relative; }
 .dot span { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--empty); color: var(--ink-2); }
 .dot.full span { background: var(--hue); color: var(--on-hue); }
+/* The number is split along the same line, so it reads on both halves. */
+.dot.split.full span {
+  background: linear-gradient(135deg, var(--on-hue) 50%, var(--on-2) 50%), linear-gradient(135deg, var(--hue) 50%, var(--hue-2) 50%);
+  -webkit-background-clip: text, border-box; background-clip: text, border-box; color: transparent;
+}
 .dot.part span { background: radial-gradient(closest-side, var(--bg) 0 76%, transparent 78%), conic-gradient(var(--hue) var(--p), var(--empty) 0); color: var(--ink); }
 .dot.today:not(.selected)::after { content: ""; position: absolute; bottom: -2px; width: 5px; height: 5px; border-radius: 50%; background: var(--ink); }
 .dot.selected span { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4.5px var(--ink); }
@@ -170,6 +183,8 @@ svg.up { transform: rotate(180deg); }
 }
 
 .strip { display: flex; align-items: center; gap: 14px; width: calc(100% + 2 * var(--pad)); margin: 0 calc(-1 * var(--pad)); padding: 11px var(--pad); background: var(--surface); border-bottom: 1px solid var(--line); position: relative; cursor: pointer; min-height: 60px; }
+.strip.sport { background: var(--day); color: var(--on); border-color: transparent; }
+.strip.sport .strip-txt span { color: var(--on); }
 .strip-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .strip-txt span { font-size: 14px; color: var(--ink-2); }
 .strip .link { display: grid; place-items: center; }
@@ -265,6 +280,7 @@ svg.up { transform: rotate(180deg); }
 .row small { display: block; font-size: 14px; color: var(--ink-2); }
 .row .plate-dot { width: 16px; height: 16px; margin: 0; }
 .row .link { flex: none; }
+.row.split .plate-dot { background: linear-gradient(135deg, var(--hue) 50%, var(--hue-2) 50%); }
 .row:disabled { opacity: .5; }
 .card .row:last-child { border-bottom: none; padding-bottom: 0; }
 

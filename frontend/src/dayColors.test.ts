@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { assignHues, labelHue, logHue } from "./dayColors";
+import { assignHues, labelHue, logHues } from "./dayColors";
 import type { DayLog, Exercise } from "./types";
 
 const ex = (id: string, workoutDay: string, stretchDay = false): Exercise => ({
@@ -38,12 +38,21 @@ describe("day hues", () => {
     expect(labelHue("Mobility", routine, map)).toBe("sage");
     expect(labelHue("Pull", routine, {})).toBe("denim"); // falls back to plan order
   });
-  it("colours sport days sage and whole-routine days neutral", () => {
-    expect(logHue(log({ status: "cross", workoutDay: "Push" }), routine, map)).toBe("sage");
-    expect(logHue(log({}), routine, map)).toBe("none");
+  const did = (id: string) => ({
+    [id]: { exerciseId: id, plannedSets: 1, plannedAmount: 10, unit: "reps" as const, sets: [{ completed: true, actualAmount: 10 }] },
+  });
+  it("gives a sport day its own colour, different from a stretch day", () => {
+    expect(logHues(log({ status: "cross", workoutDay: "Mobility" }), routine, map)).toEqual(["sky"]);
+    expect(logHues(log({ workoutDay: "Mobility", exercises: did("s") }), routine, map)).toEqual(["sage"]);
+  });
+  it("shares the circle when a sport day also has stretches or routine work", () => {
+    expect(logHues(log({ status: "cross", workoutDay: "Mobility", exercises: did("s") }), routine, map)).toEqual(["sky", "sage"]);
+    expect(logHues(log({ status: "cross", workoutDay: "Push", exercises: did("a") }), routine, map)).toEqual(["sky", "clay"]);
+  });
+  it("leaves whole-routine days neutral", () => {
+    expect(logHues(log({}), routine, map)).toEqual(["none"]);
   });
   it("finds a renamed day through the exercises that were done", () => {
-    const done = { exerciseId: "b", plannedSets: 1, plannedAmount: 10, unit: "reps" as const, sets: [{ completed: true, actualAmount: 10 }] };
-    expect(logHue(log({ workoutDay: "Back day", exercises: { b: done } }), routine, map)).toBe("denim");
+    expect(logHues(log({ workoutDay: "Back day", exercises: did("b") }), routine, map)).toEqual(["denim"]);
   });
 });

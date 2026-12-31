@@ -1,14 +1,14 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { api } from "./api";
-import { dayOf, orderedWorkoutDays, stretchDayLabels } from "./format";
+import { dayHasActivity, dayOf, orderedWorkoutDays, stretchDayLabels } from "./format";
 import type { DayLog, Exercise } from "./types";
 
 // Every workout day owns a colour that follows it through the whole app (Today,
 // workout mode, calendar, charts, plan). Rotation days take the next free colour
 // in ROTATION_HUES and keep it when the plan is reordered or the day renamed;
-// stretch and sport days are always sage. "none" is the neutral used for days
+// stretch days are always sage and another sport is always sky. "none" is the neutral used for days
 // that belong to no single workout day (logged before rotation existed).
-export type Hue = "clay" | "denim" | "ochre" | "plum" | "lavender" | "sage" | "none";
+export type Hue = "clay" | "denim" | "ochre" | "plum" | "lavender" | "sage" | "sky" | "none";
 export const ROTATION_HUES: Hue[] = ["clay", "denim", "ochre", "plum", "lavender"];
 
 // Day label → index into ROTATION_HUES. Persisted server-side so every device
@@ -52,11 +52,9 @@ export function labelHue(label: string | undefined, routine: Exercise[], map: Hu
   return i < 0 ? "none" : ROTATION_HUES[i % ROTATION_HUES.length];
 }
 
-// logHue is the colour of a logged day. A label that is gone from the plan (the
+// workoutHue is the colour of the routine done on a day. A label that is gone from the plan (the
 // day was renamed since) is resolved through the exercises that were done.
-export function logHue(log: DayLog | undefined, routine: Exercise[], map: HueMap): Hue {
-  if (!log) return "none";
-  if (log.status === "cross") return "sage";
+function workoutHue(log: DayLog, routine: Exercise[], map: HueMap): Hue {
   if (!log.workoutDay) return "none";
   const direct = labelHue(log.workoutDay, routine, map);
   if (direct !== "none") return direct;
@@ -67,6 +65,17 @@ export function logHue(log: DayLog | undefined, routine: Exercise[], map: HueMap
   const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
   return best ? labelHue(best[0], routine, map) : "none";
 }
+
+// logHues lists the colours of a logged day. A sport day is sky, and shares its
+// circle with the stretches (or routine work) that were also ticked off that day.
+export function logHues(log: DayLog, routine: Exercise[], map: HueMap): Hue[] {
+  if (log.status !== "cross") return [workoutHue(log, routine, map)];
+  const also = dayHasActivity(log) ? workoutHue(log, routine, map) : "none";
+  return also === "none" ? ["sky"] : ["sky", also];
+}
+
+// hueClass styles an element in one colour, or split between two.
+export const hueClass = ([a, b]: Hue[]) => `hue-${a}${b ? ` split with-${b}` : ""}`;
 
 const KEY = "wl.dayColors";
 const listeners = new Set<() => void>();
