@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import { Progress } from "./Progress";
 import { api } from "../api";
@@ -78,5 +78,44 @@ describe("Progress training-time trend", () => {
     render(<Progress onOpenDay={() => {}} />);
     await waitFor(() => expect(screen.getByText("Training time")).toBeInTheDocument());
     expect(within(card()).getByText(/No timed workouts yet/)).toBeInTheDocument();
+  });
+});
+
+describe("Progress month switching", () => {
+  const sport = (date: string, name: string): DayLog => ({ date, exercises: {}, status: "cross", statusTags: [name] });
+  const history = [sport("2026-12-31", "Running"), sport("2026-11-05", "Climbing")];
+  const inRange = (from: string, to: string) => history.filter((d) => d.date >= from && d.date <= to);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 31, 12) });
+    vi.clearAllMocks();
+    (api.listDays as any).mockImplementation(async (from: string, to: string) => inRange(from, to));
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("goes back from a 31-day month with a workout on the 31st to a shorter one", async () => {
+    render(<Progress onOpenDay={() => {}} />);
+    await screen.findByRole("button", { name: /^31 Dec, Running/ });
+    fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    expect(screen.getByText("November")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /^5 Nov, Climbing/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^31 Nov/ })).not.toBeInTheDocument();
+  });
+
+  it("ignores a slow answer for a month that was already left", async () => {
+    let finishNovember = () => {};
+    (api.listDays as any).mockImplementation((from: string, to: string) =>
+      from === "2026-11-01" && to === "2026-11-30"
+        ? new Promise((res) => { const prev = finishNovember; finishNovember = () => { prev(); res(inRange(from, to)); }; })
+        : Promise.resolve(inRange(from, to)));
+    render(<Progress onOpenDay={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    expect(await screen.findByRole("button", { name: /^5 Oct, nothing logged/ })).toBeInTheDocument();
+    finishNovember();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByText("October")).toBeInTheDocument();
+    expect(screen.getByText("0 of 31 days")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^5 Oct, nothing logged/ })).toBeInTheDocument();
   });
 });

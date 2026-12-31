@@ -39,7 +39,10 @@ export function Progress({ onOpenDay }: { onOpenDay: (date: string) => void }) {
   const [live, setLive] = useState<Exercise[]>([]);
   const [schedule, setSchedule] = useState<VersionAssignment[]>([]);
   const [versions, setVersions] = useState<RoutineVersion[]>([]);
-  const [days, setDays] = useState<DayLog[] | null>(null);
+  // The loaded days carry their month: right after switching, the previous
+  // month's days are still here and must not be drawn into the new one.
+  const [loaded, setLoaded] = useState<{ month: string; days: DayLog[] } | null>(null);
+  const days = loaded?.month === month ? loaded.days : null;
   const [streak, setStreak] = useState(0);
   const [prevAvg, setPrevAvg] = useState<number | null>(null);
   // A rolling recent window (not the picked month) that feeds the per-workout-day
@@ -53,7 +56,7 @@ export function Progress({ onOpenDay }: { onOpenDay: (date: string) => void }) {
     const { from, to } = monthRange(`${month}-01`);
     const [y, m] = month.split("-").map(Number);
     const prev = monthRange(`${todayISO(new Date(y, m - 2, 1)).slice(0, 7)}-01`);
-    setDays(null);
+    let cancelled = false; // a slower answer for a month already left is dropped
     setError("");
     Promise.all([
       api.listExercises(),
@@ -64,8 +67,9 @@ export function Progress({ onOpenDay }: { onOpenDay: (date: string) => void }) {
       api.listVersions(),
     ])
       .then(([exs, ds, recent, prevDays, sch, vs]) => {
+        if (cancelled) return;
         setLive(exs);
-        setDays(ds);
+        setLoaded({ month, days: ds });
         setSchedule(sch);
         setVersions(vs);
         setRecentDays(recent);
@@ -77,7 +81,8 @@ export function Progress({ onOpenDay }: { onOpenDay: (date: string) => void }) {
         const prevMonthDays = Number(prev.to.slice(8));
         setPrevAvg(prevDays.length ? prevDays.reduce((a, d) => a + dayCompletion(activeRoutineForDay(d, sch, vs, exs), d), 0) / prevMonthDays : null);
       })
-      .catch((e) => setError(String(e.message ?? e)));
+      .catch((e) => { if (!cancelled) setError(String(e.message ?? e)); });
+    return () => { cancelled = true; };
   }, [month]);
 
   // Resolve each day to the routine it should be scored against (schedule, then
