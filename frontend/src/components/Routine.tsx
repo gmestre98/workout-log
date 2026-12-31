@@ -10,6 +10,7 @@ import { ConfirmDialog, Modal } from "./Modal";
 import { ReorderList } from "./Reorder";
 import { DayBody } from "./DayBody";
 import { ComboBox, ChipSelect } from "./Combo";
+import { Sports } from "./Sports";
 import { Versions } from "./Versions";
 import { IconChevron, IconPlus } from "./icons";
 
@@ -273,6 +274,8 @@ export function Routine() {
           <IconPlus /> Add workout day
         </button>
       )}
+
+      <Sports offline={offline} />
 
       <Versions onRoutineChanged={load} />
 

@@ -1,14 +1,19 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { api } from "./api";
-import { dayHasActivity, dayOf, orderedWorkoutDays, stretchDayLabels } from "./format";
-import type { DayLog, Exercise } from "./types";
+import type { CSSProperties } from "react";
+import { dayHasActivity, dayOf, orderedWorkoutDays, shortDay, stretchDayLabels } from "./format";
+import { daySports } from "./sports";
+import type { DayLog, Exercise, Sport } from "./types";
 
 // Every workout day owns a colour that follows it through the whole app (Today,
 // workout mode, calendar, charts, plan). Rotation days take the next free colour
 // in ROTATION_HUES and keep it when the plan is reordered or the day renamed;
-// stretch days are always sage and another sport is always sky. "none" is the neutral used for days
-// that belong to no single workout day (logged before rotation existed).
-export type Hue = "clay" | "denim" | "ochre" | "plum" | "lavender" | "sage" | "sky" | "none";
+// stretch days are always sage. Other sports have colours of their own, picked in
+// Plan (see sports.ts). "none" is the neutral used for days that belong to no
+// single workout day (logged before rotation existed) and uncoloured past sports.
+export type Hue =
+  | "clay" | "denim" | "ochre" | "plum" | "lavender" | "sage" | "none"
+  | "sky" | "pink" | "lime" | "violet" | "aqua" | "brown" | "magenta" | "navy";
 export const ROTATION_HUES: Hue[] = ["clay", "denim", "ochre", "plum", "lavender"];
 
 // Day label → index into ROTATION_HUES. Persisted server-side so every device
@@ -66,16 +71,24 @@ function workoutHue(log: DayLog, routine: Exercise[], map: HueMap): Hue {
   return best ? labelHue(best[0], routine, map) : "none";
 }
 
-// logHues lists the colours of a logged day. A sport day is sky, and shares its
-// circle with the stretches (or routine work) that were also ticked off that day.
-export function logHues(log: DayLog, routine: Exercise[], map: HueMap): Hue[] {
-  if (log.status !== "cross") return [workoutHue(log, routine, map)];
-  const also = dayHasActivity(log) ? workoutHue(log, routine, map) : "none";
-  return also === "none" ? ["sky"] : ["sky", also];
+// logParts lists what a trained day consists of, each with its colour. A sport day
+// is its sport, plus the stretches (or routine work) also ticked off that day.
+export function logParts(log: DayLog, routine: Exercise[], map: HueMap, sports: Sport[]): { name: string; hue: Hue }[] {
+  const work = { name: log.workoutDay ? shortDay(log.workoutDay) : "Full routine", hue: workoutHue(log, routine, map) };
+  if (log.status !== "cross") return [work];
+  const played = daySports(log, sports);
+  return [...(played.length ? played : [{ name: "Another sport", hue: "none" as Hue }]), ...(dayHasActivity(log) ? [work] : [])];
 }
 
-// hueClass styles an element in one colour, or split between two.
-export const hueClass = ([a, b]: Hue[]) => `hue-${a}${b ? ` split with-${b}` : ""}`;
+// hueProps styles an element in one colour, or in equal diagonal bands of several.
+// Numbers are banded along the same lines, so they read on every colour.
+export function hueProps(hues: Hue[]): { className: string; style?: CSSProperties } {
+  const list = [...new Set(hues)];
+  if (list.length === 1) return { className: `hue-${list[0]}` };
+  const bands = (prefix: string) =>
+    `linear-gradient(135deg, ${list.map((h, i) => `var(--${prefix}${h}) ${(i * 100) / list.length}% ${((i + 1) * 100) / list.length}%`).join(", ")})`;
+  return { className: `hue-${list[0]} split`, style: { "--bands": bands(""), "--bands-on": bands("on-") } as CSSProperties };
+}
 
 const KEY = "wl.dayColors";
 const listeners = new Set<() => void>();

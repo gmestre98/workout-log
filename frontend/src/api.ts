@@ -1,4 +1,4 @@
-import type { DayLog, Exercise, RoutineVersion, Summary, VersionAssignment, VersionStatus } from "./types";
+import type { DayLog, Exercise, RoutineVersion, Summary, VersionAssignment, VersionStatus, Sport } from "./types";
 
 // Thrown when the user is not signed in (HTTP 401). The app uses this to show
 // the sign-in screen.
@@ -87,6 +87,10 @@ export const api = {
   getDayColors: () => request<Record<string, number>>("GET", "/api/day-colors"),
   setDayColors: (map: Record<string, number>) =>
     request<Record<string, number>>("PUT", "/api/day-colors", map),
+
+  // Other sports. null until the list was first set up.
+  getSports: () => request<{ sports: Sport[] | null }>("GET", "/api/sports"),
+  setSports: (sports: Sport[]) => request<{ sports: Sport[] }>("PUT", "/api/sports", { sports }),
 
   listSchedule: () => request<VersionAssignment[]>("GET", "/api/routine/schedule"),
   setAssignment: (startDate: string, versionId: string) =>

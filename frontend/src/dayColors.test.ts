@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { assignHues, labelHue, logHues } from "./dayColors";
-import type { DayLog, Exercise } from "./types";
+import { assignHues, hueProps, labelHue, logParts } from "./dayColors";
+import type { DayLog, Exercise, Sport } from "./types";
 
 const ex = (id: string, workoutDay: string, stretchDay = false): Exercise => ({
   id, workoutDay, stretchDay, timeSlot: "", name: id, plannedSets: 1, plannedAmount: 10, unit: "reps",
@@ -33,6 +33,8 @@ describe("assignHues", () => {
 
 describe("day hues", () => {
   const map = { Push: 0, Pull: 1, Legs: 2 };
+  const sports: Sport[] = [{ name: "Climbing", color: "sky", active: true, was: ["Bouldering"] }, { name: "Running", color: "pink", active: false }];
+  const logHues = (l: DayLog, r: Exercise[], m: Record<string, number>) => logParts(l, r, m, sports).map((p) => p.hue);
   it("colours rotation days from the map and stretch days sage", () => {
     expect(labelHue("Legs", routine, map)).toBe("ochre");
     expect(labelHue("Mobility", routine, map)).toBe("sage");
@@ -42,12 +44,22 @@ describe("day hues", () => {
     [id]: { exerciseId: id, plannedSets: 1, plannedAmount: 10, unit: "reps" as const, sets: [{ completed: true, actualAmount: 10 }] },
   });
   it("gives a sport day its own colour, different from a stretch day", () => {
-    expect(logHues(log({ status: "cross", workoutDay: "Mobility" }), routine, map)).toEqual(["sky"]);
+    expect(logHues(log({ status: "cross", statusTags: ["Climbing"], workoutDay: "Mobility" }), routine, map)).toEqual(["sky"]);
     expect(logHues(log({ workoutDay: "Mobility", exercises: did("s") }), routine, map)).toEqual(["sage"]);
   });
   it("shares the circle when a sport day also has stretches or routine work", () => {
-    expect(logHues(log({ status: "cross", workoutDay: "Mobility", exercises: did("s") }), routine, map)).toEqual(["sky", "sage"]);
-    expect(logHues(log({ status: "cross", workoutDay: "Push", exercises: did("a") }), routine, map)).toEqual(["sky", "clay"]);
+    expect(logHues(log({ status: "cross", statusTags: ["Climbing"], workoutDay: "Mobility", exercises: did("s") }), routine, map)).toEqual(["sky", "sage"]);
+    expect(logHues(log({ status: "cross", statusTags: ["Climbing"], workoutDay: "Push", exercises: did("a") }), routine, map)).toEqual(["sky", "clay"]);
+  });
+  it("follows renames, keeps removed sports, and shows every sport of a day", () => {
+    const l = log({ status: "cross", statusTags: ["Bouldering", "Running", "Chess boxing"] });
+    expect(logParts(l, routine, map, sports)).toEqual([
+      { name: "Climbing", hue: "sky" }, { name: "Running", hue: "pink" }, { name: "Chess boxing", hue: "none" },
+    ]);
+  });
+  it("bands several colours and keeps a single one plain", () => {
+    expect(hueProps(["sky", "sky"])).toEqual({ className: "hue-sky" });
+    expect(hueProps(["sky", "sage"]).className).toBe("hue-sky split");
   });
   it("leaves whole-routine days neutral", () => {
     expect(logHues(log({}), routine, map)).toEqual(["none"]);

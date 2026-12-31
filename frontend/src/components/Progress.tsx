@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
-import type { DayLog, Exercise, RoutineVersion, VersionAssignment } from "../types";
+import type { DayLog, Exercise, RoutineVersion, Sport, VersionAssignment } from "../types";
 import { DEFAULT_WORKOUT_DAY } from "../types";
 import {
   activeRoutineForDay, addDaysISO, computeStreak, dayCompletion, dayHeader, dayMoved, dayOf, formatDuration, formatPercent,
   monthRange, muscleBreakdown, orderedWorkoutDays, shortDay, todayISO, trainingSecondsOf,
 } from "../format";
-import { hueClass, labelHue, logHues, useDayColors, type Hue } from "../dayColors";
+import { hueProps, labelHue, logParts, useDayColors, type Hue } from "../dayColors";
+import { daySports, useSports } from "../sports";
 import { DayDot } from "./DayDot";
 import { IconChevron } from "./icons";
 
@@ -23,9 +24,9 @@ const shiftMonth = (month: string, by: number) => {
 
 // dayTitle names what happened on a day: the workout, the sport, or the reason
 // it was skipped.
-const dayTitle = (d: DayLog) => {
+const dayTitle = (d: DayLog, sports: Sport[]) => {
+  if (d.status === "cross") return daySports(d, sports).map((s) => s.name).join(", ") || "Another sport";
   const tags = (d.statusTags ?? []).join(", ");
-  if (d.status === "cross") return tags || "Another sport";
   if (d.status === "skipped") return `Skipped${tags ? `: ${tags.toLowerCase()}` : ""}`;
   return d.workoutDay ? shortDay(d.workoutDay) : "Full routine";
 };
@@ -88,6 +89,7 @@ export function Progress({ onOpenDay }: { onOpenDay: (date: string) => void }) {
   );
 
   const colors = useDayColors(live);
+  const { sports } = useSports();
 
   const [year, mon] = month.split("-").map(Number);
   const byDate = useMemo(() => {
@@ -119,23 +121,18 @@ export function Progress({ onOpenDay }: { onOpenDay: (date: string) => void }) {
     const log = byDate.get(date);
     const routine = log ? routineOf(log) : [];
     const trained = !!log && dayMoved(log);
+    const parts = trained ? logParts(log, routine, colors, sports) : [];
     return {
-      date, log, trained,
-      hues: trained ? logHues(log, routine, colors) : (["none"] as Hue[]),
+      date, log, trained, parts,
+      hues: trained ? parts.map((p) => p.hue) : (["none"] as Hue[]),
       // A sport day counts as a full workout even without stretches ticked off.
       fraction: log ? (log.status === "cross" ? 1 : dayCompletion(routine, log)) : 0,
     };
-  }), [lastDay, month, byDate, routineOf, colors]);
+  }), [lastDay, month, byDate, routineOf, colors, sports]);
   const legend = useMemo(() => {
     const out = new Map<string, Hue>();
     for (const c of cells) {
-      if (!c.log || !c.trained) continue;
-      const sport = c.log.status === "cross";
-      const routine = c.log.workoutDay ? shortDay(c.log.workoutDay) : "Full routine";
-      c.hues.forEach((hue, i) => {
-        const name = sport && i === 0 ? "Sport" : routine;
-        if (!out.has(name)) out.set(name, hue);
-      });
+      for (const { name, hue } of c.parts) if (!out.has(name)) out.set(name, hue);
     }
     return [...out.entries()];
   }, [cells]);
@@ -221,7 +218,7 @@ export function Progress({ onOpenDay }: { onOpenDay: (date: string) => void }) {
               <DayDot
                 key={c.date} date={c.date} hues={c.hues} fraction={c.fraction} trained={c.trained}
                 today={c.date === todayISO()} disabled={c.date > todayISO()}
-                label={`${dayHeader(c.date).label}, ${c.log && (c.trained || c.log.status) ? `${dayTitle(c.log)}${c.trained ? `, ${formatPercent(c.fraction)}` : ""}` : "nothing logged"}`}
+                label={`${dayHeader(c.date).label}, ${c.log && (c.trained || c.log.status) ? `${c.trained ? c.parts.map((p) => p.name).join(" and ") : dayTitle(c.log, sports)}${c.trained ? `, ${formatPercent(c.fraction)}` : ""}` : "nothing logged"}`}
                 onClick={() => onOpenDay(c.date)}
               />
             ))}
@@ -311,10 +308,11 @@ export function Progress({ onOpenDay }: { onOpenDay: (date: string) => void }) {
                 {recent.map((d) => {
                   const c = cells[Number(d.date.slice(8)) - 1];
                   const h = dayHeader(d.date);
+                  const look = hueProps(c.hues);
                   return (
-                    <button key={d.date} className={`row ${hueClass(c.hues)}`} onClick={() => onOpenDay(d.date)}>
+                    <button key={d.date} className={`row ${look.className}`} style={look.style} onClick={() => onOpenDay(d.date)}>
                       <i className="plate-dot" />
-                      <span><b>{dayTitle(d)}</b><small>{h.dow[0]}{h.dow.slice(1).toLowerCase()} {h.label}</small></span>
+                      <span><b>{dayTitle(d, sports)}</b><small>{h.dow[0]}{h.dow.slice(1).toLowerCase()} {h.label}</small></span>
                       <span className="num">{d.status === "cross" ? "Done" : d.status === "skipped" && !c.trained ? "" : formatPercent(c.fraction)}</span>
                     </button>
                   );

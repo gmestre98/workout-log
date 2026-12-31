@@ -1,22 +1,24 @@
 import { useState } from "react";
-import type { DayStatus } from "../types";
-import { CROSS_ACTIVITIES, SKIP_REASONS } from "../types";
+import type { DayStatus, Sport } from "../types";
+import { activeSports, findSport } from "../sports";
+import { SKIP_REASONS } from "../types";
 import { dayHeader } from "../format";
 import { ChipSelect } from "./Combo";
+import { SportPicker } from "./SportPicker";
 
 // StatusSheet records what happened on a day the routine wasn't done: either the
 // user trained a different sport ("cross") or skipped/missed it ("skipped"),
-// with the type(s) picked as chips and an optional note. It is the counterpart
+// picked from the sports list or as reason chips, with an optional note. It is the counterpart
 // to LogSheet — same bottom-sheet chrome — for the negative/alternative space.
 //
 // Tag selections are kept per status so flipping the toggle doesn't lose what
-// was picked. knownTags resurfaces types used on earlier days (like the exercise
-// form resurfaces equipment), so the user's own vocabulary grows over time.
+// was picked. Saving a day without picking another sport keeps its sports exactly
+// as they were logged.
 export function StatusSheet({
   date,
   current,
   initialStatus,
-  knownCross,
+  sports,
   knownSkip,
   onSave,
   onClear,
@@ -27,7 +29,7 @@ export function StatusSheet({
   // Which tab to open on when there is no existing status (the sport-first
   // action opens "cross", the tucked-away link opens "skipped").
   initialStatus?: DayStatus;
-  knownCross: string[];
+  sports: Sport[];
   knownSkip: string[];
   onSave: (status: DayStatus, tags: string[], note: string) => void;
   onClear: () => void;
@@ -44,10 +46,14 @@ export function StatusSheet({
 
   const h = dayHeader(date);
   const tags = status === "cross" ? crossTags : skipTags;
-  const setTags = status === "cross" ? setCrossTags : setSkipTags;
-  const options = status === "cross"
-    ? [...new Set([...CROSS_ACTIVITIES, ...knownCross])]
-    : [...new Set([...SKIP_REASONS, ...knownSkip])];
+  const reasons = [...new Set([...SKIP_REASONS, ...knownSkip])];
+  // The list, plus whatever this day already has that is no longer on it.
+  const chosen = crossTags.map((t) => findSport(t, sports)?.name ?? t);
+  const shown: Sport[] = activeSports(sports);
+  for (const name of current.status === "cross" ? current.statusTags ?? [] : []) {
+    const s = findSport(name, sports) ?? { name, color: "none", active: false };
+    if (!shown.some((x) => x.name === s.name)) shown.push(s);
+  }
 
   const save = () => {
     onSave(status, tags, note.trim());
@@ -76,17 +82,16 @@ export function StatusSheet({
         </div>
 
         <div className="form">
-          <div className="field-label">
-            {status === "cross"
-              ? "Which sport? Pick or add your own, then check off your stretches."
-              : "Why did you miss it? Pick or add your own."}
-          </div>
-          <ChipSelect
-            values={tags}
-            onChange={setTags}
-            options={options}
-            addPlaceholder={status === "cross" ? "Add a sport…" : "Add a reason…"}
-          />
+          {status === "cross" ? (
+            shown.length > 0
+              ? <SportPicker sports={shown} selected={chosen} onPick={(name) => setCrossTags([name])} />
+              : <p className="hint">Add your sports in Plan to pick one here.</p>
+          ) : (
+            <>
+              <div className="field-label">Why did you miss it? Pick or add your own.</div>
+              <ChipSelect values={skipTags} onChange={setSkipTags} options={reasons} addPlaceholder="Add a reason…" />
+            </>
+          )}
           <label>Note (optional)
           <textarea
             value={note}

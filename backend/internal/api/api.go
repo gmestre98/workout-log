@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/gmestre98/workout-log/backend/internal/domain"
@@ -68,6 +69,8 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/travel", h.setTravel)
 	mux.HandleFunc("GET /api/day-colors", h.getDayColors)
 	mux.HandleFunc("PUT /api/day-colors", h.setDayColors)
+	mux.HandleFunc("GET /api/sports", h.getSports)
+	mux.HandleFunc("PUT /api/sports", h.setSports)
 	return mux
 }
 
@@ -172,6 +175,75 @@ func (h *Handler) setDayColors(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, colors)
+}
+
+// sportsSettingKey stores the list of other sports.
+const sportsSettingKey = "sports"
+
+// Sport is one entry of the user's list of other sports. Day logs keep the name
+// they were saved with; Was holds a sport's earlier names, so a rename reaches
+// past days without rewriting them. A removed sport stays in the list as
+// inactive, which keeps its name and colour on the days it was done.
+type Sport struct {
+	Name   string   `json:"name"`
+	Color  string   `json:"color"`
+	Active bool     `json:"active"`
+	Was    []string `json:"was,omitempty"`
+}
+
+// sportsList wraps the list so that null means "never set up": the client then
+// builds the first list from the logged days.
+type sportsList struct {
+	Sports []Sport `json:"sports"`
+}
+
+func (h *Handler) getSports(w http.ResponseWriter, r *http.Request) {
+	var list sportsList
+	raw, err := h.store.GetSetting(r.Context(), sportsSettingKey)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if raw != "" {
+		// Report a broken value rather than answering "never set up", which would
+		// make the client replace it.
+		if err := json.Unmarshal([]byte(raw), &list); err != nil {
+			writeErr(w, http.StatusInternalServerError, "stored sports are unreadable")
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (h *Handler) setSports(w http.ResponseWriter, r *http.Request) {
+	var list sportsList
+	if err := json.NewDecoder(r.Body).Decode(&list); err != nil || list.Sports == nil {
+		writeErr(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	// A name, current or earlier, must lead to exactly one sport: past days are
+	// looked up by it.
+	seen := map[string]bool{}
+	for _, s := range list.Sports {
+		for _, n := range append([]string{s.Name}, s.Was...) {
+			key := strings.ToLower(strings.TrimSpace(n))
+			if key == "" || seen[key] {
+				writeErr(w, http.StatusBadRequest, "sport names must be unique and not empty")
+				return
+			}
+			seen[key] = true
+		}
+	}
+	buf, err := json.Marshal(list)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := h.store.SetSetting(r.Context(), sportsSettingKey, string(buf)); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
 }
 
 // exportSheets gathers all data and writes it into a new formatted Google Sheet

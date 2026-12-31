@@ -695,3 +695,63 @@ func TestDayColorsRoundTrip(t *testing.T) {
 		t.Fatalf("negative index: got %d, want 400", resp.StatusCode)
 	}
 }
+
+func TestSportsRoundTrip(t *testing.T) {
+	srv, _ := newServer()
+	defer srv.Close()
+
+	get := func() []Sport {
+		resp := do(t, http.MethodGet, srv.URL+"/api/sports", nil)
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("get sports: got %d", resp.StatusCode)
+		}
+		var got sportsList
+		if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got.Sports
+	}
+	put := func(list any) int {
+		resp := do(t, http.MethodPut, srv.URL+"/api/sports", list)
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	if got := get(); got != nil {
+		t.Fatalf("expected null before setup, got %v", got)
+	}
+	if code := put(sportsList{Sports: []Sport{
+		{Name: "Climbing", Color: "sky", Active: true, Was: []string{"Bouldering"}},
+		{Name: "Tennis", Color: "none"},
+	}}); code != http.StatusOK {
+		t.Fatalf("put sports: got %d", code)
+	}
+	got := get()
+	if len(got) != 2 || got[0].Name != "Climbing" || !got[0].Active || len(got[0].Was) != 1 || got[1].Active {
+		t.Fatalf("round trip: got %+v", got)
+	}
+
+	bad := map[string]any{
+		"missing list":           map[string]any{},
+		"empty name":             sportsList{Sports: []Sport{{Name: " "}}},
+		"same name twice":        sportsList{Sports: []Sport{{Name: "Run"}, {Name: "run"}}},
+		"name is an earlier one": sportsList{Sports: []Sport{{Name: "Climbing", Was: []string{"Bouldering"}}, {Name: "Bouldering"}}},
+	}
+	for name, list := range bad {
+		if code := put(list); code != http.StatusBadRequest {
+			t.Errorf("%s: got %d, want 400", name, code)
+		}
+	}
+	if got := get(); len(got) != 2 {
+		t.Fatalf("a rejected list must not replace the stored one, got %+v", got)
+	}
+
+	// An emptied list is still a list, not "never set up".
+	if code := put(sportsList{Sports: []Sport{}}); code != http.StatusOK {
+		t.Fatalf("put empty: got %d", code)
+	}
+	if got := get(); got == nil {
+		t.Fatal("empty list came back as null")
+	}
+}

@@ -25,6 +25,7 @@ vi.mock("./api", async () => {
       setTravel: vi.fn().mockResolvedValue({ on: false, off: [] }),
       getDayColors: vi.fn().mockResolvedValue({}),
       setDayColors: vi.fn().mockResolvedValue({}),
+      getSports: vi.fn().mockResolvedValue({ sports: [] }),
       listSchedule: vi.fn().mockResolvedValue([]),
       setAssignment: vi.fn().mockResolvedValue({}),
       deleteAssignment: vi.fn().mockResolvedValue(undefined),

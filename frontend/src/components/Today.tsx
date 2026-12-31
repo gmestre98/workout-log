@@ -7,17 +7,20 @@ import {
   dayOf, effectiveVersionId, exerciseCompletion, formatPercent, newLog, nextWorkoutDay,
   orderedWorkoutDays, routineForDate, setMeta, shortDay, stretchDayLabels, todayISO, weekOf,
 } from "../format";
-import { labelHue, logHues, useDayColors } from "../dayColors";
+import { labelHue, logParts, useDayColors } from "../dayColors";
 import { getTravelMode, setTravelMode, getTravelOff, setTravelOff } from "../travel";
 import { clockTotals, setClock, workoutClock } from "../timer";
 import { Barbell } from "./Barbell";
 import { DayDot } from "./DayDot";
 import { LogSheet } from "./LogSheet";
+import { activeSports, countDays, daySports, useSports } from "../sports";
+import { SportPicker } from "./SportPicker";
+import { SportEditor } from "./Sports";
 import { StatusSheet } from "./StatusSheet";
 import { WorkoutBar, WorkoutChimes, WorkoutMode } from "./WorkoutMode";
 import { ConfirmDialog } from "./Modal";
 import { ProfileMenu } from "./ProfileMenu";
-import { IconCheck, IconChevron } from "./icons";
+import { IconCheck, IconChevron, IconPlus } from "./icons";
 
 const today = todayISO();
 const RECENT_FROM = addDaysISO(today, -90);
@@ -26,11 +29,6 @@ const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 // How long a just-finished exercise keeps its set buttons before folding to one
 // line, so the list doesn't jump under a finger that is still tapping.
 const FOLD_MS = 1200;
-
-const STATUS_VERB: Record<DayStatus, string> = {
-  cross: "Another sport",
-  skipped: "Skipped the routine",
-};
 
 // The save state next to the date. A queued edit reads "Will sync" until it
 // reaches the server, so offline logging is visibly safe; nothing when saved.
@@ -57,9 +55,10 @@ export function Today({ email, jump }: {
   // Status types used on recent days, so the sheet resurfaces the user's own
   // vocabulary (sports for cross days, reasons for skipped ones) alongside the
   // seeded suggestions — same idea as equipment resurfacing in the routine form.
-  const [knownCross, setKnownCross] = useState<string[]>([]);
   const [knownSkip, setKnownSkip] = useState<string[]>([]);
   const [statusOpen, setStatusOpen] = useState(false);
+  const [moreSports, setMoreSports] = useState(false);
+  const [addingSport, setAddingSport] = useState(false);
   // Which status the log sheet opens on (sport vs skip), so the primary "sport"
   // action and the tucked-away "couldn't train" link each open the right tab.
   const [sheetStatus, setSheetStatus] = useState<DayStatus>("cross");
@@ -110,16 +109,14 @@ export function Today({ email, jump }: {
         addLogs(days);
         const worked = new Set<string>();
         const wd = new Map<string, string | undefined>();
-        const cross = new Set<string>();
         const skip = new Set<string>();
         for (const d of days) {
           if (dayMoved(d)) worked.add(d.date);
           wd.set(d.date, d.workoutDay);
-          for (const t of d.statusTags ?? []) (d.status === "cross" ? cross : skip).add(t);
+          for (const t of d.statusTags ?? []) if (d.status === "skipped") skip.add(t);
         }
         setWorkoutDates(worked);
         setWorkoutDayByDate(wd);
-        setKnownCross([...cross]);
         setKnownSkip([...skip]);
       })
       .catch(() => {});
@@ -450,7 +447,6 @@ export function Today({ email, jump }: {
       });
       // Surface newly-typed types in the sheet immediately (they also resurface
       // from history on the next load).
-      if (status === "cross" && tags.length) setKnownCross((k) => [...new Set([...k, ...tags])]);
       if (status === "skipped" && tags.length) setKnownSkip((k) => [...new Set([...k, ...tags])]);
     },
     [date, scheduleSave, defaultStretchDay, rotationDefault, stretchLabels]
@@ -562,12 +558,34 @@ export function Today({ email, jump }: {
   );
   const openStatus = (s: DayStatus) => { setSheetStatus(s); setStatusOpen(true); };
 
+  // The sports to log with one tap: all of them when they fit, else the three
+  // done most lately, with the rest behind More.
+  const { sports, ready: sportsReady } = useSports();
+  const mySports = activeSports(sports);
+  const quick = useMemo(() => {
+    if (mySports.length <= 4) return mySports;
+    const n = countDays([...logs.values()].filter((l) => l.date >= RECENT_FROM), sports);
+    const times = (name: string) => n.get(name) ?? 0;
+    return [...mySports].sort((a, b) => times(b.name) - times(a.name)).slice(0, 3);
+  }, [sports, logs]);
+  const pickSport = (name: string) => { setMoreSports(false); setStatus("cross", [name], ""); };
+  const played = day ? daySports(day, sports) : [];
+
   // Right under the title until something is logged; below the list once the
   // routine is under way, for a session cut short.
   const otherDay = day && !day.status && (
     <div className={`other${dayLogged ? " low" : ""}`}>
-      <button className="btn" onClick={() => openStatus("cross")}>I did another sport</button>
-      <button className="btn" onClick={() => openStatus("skipped")}>I didn't train</button>
+      <SportPicker sports={quick} onPick={pickSport}>
+        {mySports.length > quick.length && (
+          <button type="button" onClick={() => setMoreSports(true)} aria-label="More sports">
+            <i className="plate plain num">+{mySports.length - quick.length}</i><span>More</span>
+          </button>
+        )}
+        {sportsReady && mySports.length === 0 && (
+          <button type="button" onClick={() => setAddingSport(true)}><i className="plate plain"><IconPlus /></i><span>Add sport</span></button>
+        )}
+        <button type="button" className="hue-none" onClick={() => openStatus("skipped")}><i className="plate skip" /><span>Didn't train</span></button>
+      </SportPicker>
     </div>
   );
 
@@ -597,14 +615,15 @@ export function Today({ email, jump }: {
           const routine = log ? activeRoutineForDay(log, schedule, versions, liveExercises) : [];
           const trained = !!log && dayMoved(log);
           const done = log ? (log.status === "cross" ? 1 : dayCompletion(routine, log)) : 0;
-          const hues = trained ? logHues(log, routine, colors) : [d === date ? hue : "none" as const];
+          const parts = trained ? logParts(log, routine, colors, sports) : [];
+          const hues = trained ? parts.map((p) => p.hue) : [d === date ? hue : "none" as const];
           return (
             <div key={d} className={`week-day${d === date ? " on" : ""}`}>
               <span aria-hidden>{WEEKDAYS[i]}</span>
               <DayDot
                 date={d} hues={hues} fraction={done} trained={trained}
                 today={d === today} selected={d === date} disabled={d > today}
-                label={`${dayHeader(d).label}, ${trained ? `${log?.status === "cross" ? (hues[1] ? `sport and ${shortDay(log.workoutDay || "routine")}` : "sport") : shortDay(log?.workoutDay || "Full routine")}, ${formatPercent(done)}` : log?.status === "skipped" ? "skipped" : "nothing logged"}`}
+                label={`${dayHeader(d).label}, ${trained ? `${parts.map((p) => p.name).join(" and ")}, ${formatPercent(done)}` : log?.status === "skipped" ? "skipped" : "nothing logged"}`}
                 onClick={() => setDate(d)}
               />
             </div>
@@ -638,12 +657,17 @@ export function Today({ email, jump }: {
       {useTravel && travelBar}
 
       {day?.status && (
-        <button className={`strip${day.status === "cross" ? " sport hue-sky" : ""}`} onClick={() => openStatus(day.status!)} aria-label="Edit what happened">
+        <button className={`strip${day.status === "cross" ? ` sport hue-${played[0]?.hue ?? "none"}` : ""}`} onClick={() => openStatus(day.status!)} aria-label="Change what happened">
           <span className="strip-txt">
-            <b>{STATUS_VERB[day.status]}</b>
-            <span>{(day.statusTags ?? []).join(", ") || "No type set"}{day.statusNote ? `: ${day.statusNote}` : ""}</span>
+            <b>{day.status === "cross" ? played.map((p) => p.name).join(", ") || "Another sport" : "Didn't train"}</b>
+            <span>
+              {[
+                day.status === "skipped" ? (day.statusTags ?? []).join(", ") : "",
+                day.statusNote,
+              ].filter(Boolean).join(": ") || (day.status === "skipped" ? "No reason set" : stretchDayList.length ? "Stretches below are optional" : "Logged")}
+            </span>
           </span>
-          <span className="link">Edit</span>
+          <span className="link">Change</span>
         </button>
       )}
       {day?.status === "cross" && stretchDayList.length === 0 && (
@@ -711,13 +735,26 @@ export function Today({ email, jump }: {
           date={date}
           initialStatus={sheetStatus}
           current={{ status: day?.status, statusTags: day?.statusTags, statusNote: day?.statusNote }}
-          knownCross={knownCross}
+          sports={sports}
           knownSkip={knownSkip}
           onSave={(s, t, n) => setStatus(s, t, n)}
           onClear={() => setStatus(null, [], "")}
           onClose={() => setStatusOpen(false)}
         />
       )}
+
+      {moreSports && (
+        <>
+          <div className="sheet-backdrop" onClick={() => setMoreSports(false)} />
+          <div className="sheet" role="dialog" aria-label="Which sport?">
+            <div className="sheet-grabber" />
+            <div className="sheet-head"><div className="sheet-title">Which sport?</div></div>
+            <SportPicker sports={mySports} onPick={pickSport} />
+            <p className="hint">Add, rename or remove sports in Plan.</p>
+          </div>
+        </>
+      )}
+      {addingSport && <SportEditor sport={null} sports={sports} counts={new Map()} onClose={() => setAddingSport(false)} />}
 
       {profileOpen && (
         <ProfileMenu

@@ -151,13 +151,15 @@ export const MUSCLE_GROUPS = [
   "Neck", "Full body", "Cardio",
 ];
 
-// Suggested activity types for a "trained something else" (cross) day, shown as
-// chips. You can tap several or type your own; anything used before resurfaces
-// automatically (same pattern as EQUIPMENT_OPTIONS).
-export const CROSS_ACTIVITIES = [
-  "Running", "Climbing", "Swimming", "Cycling", "Football", "Hiking",
-  "Yoga", "Surfing", "Tennis", "Basketball", "Walk", "Mobility",
-];
+// One entry of the user's list of other sports. Day logs keep the name they were
+// saved with; `was` lists earlier names, so a rename reaches past days without
+// rewriting them. A removed sport stays as inactive, for the days it was done.
+export interface Sport {
+  name: string;
+  color: string; // a Hue
+  active: boolean;
+  was?: string[];
+}
 
 // Suggested reasons for a skipped/missed day, shown as chips (free-add, and
 // previously-used reasons resurface). "Rest day" belongs here as a deliberate

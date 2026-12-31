@@ -29,6 +29,7 @@ vi.mock("../api", async () => {
       listDays: vi.fn().mockResolvedValue([]),
       getDayColors: vi.fn().mockResolvedValue({}),
       setDayColors: vi.fn().mockResolvedValue({}),
+      getSports: vi.fn().mockResolvedValue({ sports: [] }),
       listSchedule: vi.fn().mockResolvedValue([]),
       listVersions: vi.fn().mockResolvedValue([]),
     },
